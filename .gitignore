@@ -1,0 +1,21 @@
+# Generated Minecraft packs & versioned archives (distributed via GitHub Releases)
+datapack/
+dist/
+preview/
+resourcepack/
+
+# Python caches & environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# OS & editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+.idea/
+.vscode/

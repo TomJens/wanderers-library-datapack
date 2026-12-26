@@ -1,0 +1,775 @@
+"""Minecraft 1.20.1 Structure Template Builder with Jigsaw sockets, 4-way rotation,
+auto-connection of fences/walls/panes, and strict 1.20.1 block validation.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .nbt import (
+    Byte,
+    Compound,
+    Double,
+    Int,
+    List,
+    String,
+    TAG_COMPOUND,
+    TAG_DOUBLE,
+    TAG_END,
+    TAG_INT,
+    TAG_STRING,
+    Tag,
+    write_nbt,
+)
+
+MC_1_20_1_DATA_VERSION = 3465
+MC_MAX_STRUCTURE_SIZE = 48
+
+# Strictly verified Minecraft Java Edition 1.20.1 vanilla block IDs allowed by this builder.
+VALID_1_20_1_BLOCKS: frozenset[str] = frozenset({
+    # Air & Technical
+    "minecraft:air",
+    "minecraft:cave_air",
+    "minecraft:structure_void",
+    "minecraft:jigsaw",
+    "minecraft:light",
+    # Deepslate family
+    "minecraft:deepslate",
+    "minecraft:cobbled_deepslate",
+    "minecraft:cobbled_deepslate_wall",
+    "minecraft:polished_deepslate",
+    "minecraft:polished_deepslate_stairs",
+    "minecraft:polished_deepslate_slab",
+    "minecraft:polished_deepslate_wall",
+    "minecraft:deepslate_bricks",
+    "minecraft:cracked_deepslate_bricks",
+    "minecraft:deepslate_brick_stairs",
+    "minecraft:deepslate_brick_slab",
+    "minecraft:deepslate_brick_wall",
+    "minecraft:deepslate_tiles",
+    "minecraft:cracked_deepslate_tiles",
+    "minecraft:deepslate_tile_stairs",
+    "minecraft:deepslate_tile_slab",
+    "minecraft:deepslate_tile_wall",
+    "minecraft:chiseled_deepslate",
+    # Blackstone & Stone accents
+    "minecraft:blackstone",
+    "minecraft:polished_blackstone",
+    "minecraft:polished_blackstone_stairs",
+    "minecraft:polished_blackstone_slab",
+    "minecraft:polished_blackstone_bricks",
+    "minecraft:cracked_polished_blackstone_bricks",
+    "minecraft:polished_blackstone_brick_stairs",
+    "minecraft:polished_blackstone_brick_slab",
+    "minecraft:polished_blackstone_brick_wall",
+    "minecraft:chiseled_polished_blackstone",
+    "minecraft:gilded_blackstone",
+    "minecraft:basalt",
+    "minecraft:polished_basalt",
+    "minecraft:stone_bricks",
+    "minecraft:mossy_stone_bricks",
+    "minecraft:cracked_stone_bricks",
+    "minecraft:chiseled_stone_bricks",
+    "minecraft:stone_brick_stairs",
+    "minecraft:stone_brick_slab",
+    "minecraft:stone_brick_wall",
+    "minecraft:mossy_stone_brick_stairs",
+    "minecraft:mossy_stone_brick_slab",
+    "minecraft:mossy_stone_brick_wall",
+    "minecraft:mossy_cobblestone",
+    "minecraft:mossy_cobblestone_wall",
+    "minecraft:mud_bricks",
+    "minecraft:mud_brick_stairs",
+    "minecraft:mud_brick_slab",
+    "minecraft:mud_brick_wall",
+    "minecraft:packed_mud",
+    "minecraft:smooth_stone",
+    "minecraft:smooth_stone_slab",
+    "minecraft:polished_andesite",
+    "minecraft:polished_andesite_stairs",
+    "minecraft:polished_andesite_slab",
+    "minecraft:calcite",
+    "minecraft:smooth_quartz",
+    "minecraft:quartz_pillar",
+    "minecraft:quartz_stairs",
+    "minecraft:quartz_slab",
+    "minecraft:chiseled_quartz_block",
+    "minecraft:lodestone",
+    # Copper & Metals (1.17+ waxed copper variants)
+    "minecraft:waxed_copper_block",
+    "minecraft:waxed_cut_copper",
+    "minecraft:waxed_cut_copper_stairs",
+    "minecraft:waxed_cut_copper_slab",
+    "minecraft:waxed_exposed_cut_copper",
+    "minecraft:waxed_exposed_cut_copper_stairs",
+    "minecraft:waxed_exposed_cut_copper_slab",
+    "minecraft:waxed_weathered_cut_copper",
+    "minecraft:waxed_weathered_cut_copper_stairs",
+    "minecraft:waxed_weathered_cut_copper_slab",
+    "minecraft:waxed_oxidized_copper",
+    "minecraft:waxed_oxidized_cut_copper",
+    "minecraft:waxed_oxidized_cut_copper_stairs",
+    "minecraft:waxed_oxidized_cut_copper_slab",
+    "minecraft:gold_block",
+    "minecraft:raw_gold_block",
+    "minecraft:iron_block",
+    "minecraft:lapis_block",
+    "minecraft:redstone_block",
+    "minecraft:redstone_lamp",
+    "minecraft:piston",
+    "minecraft:sticky_piston",
+    "minecraft:observer",
+    "minecraft:hopper",
+    "minecraft:anvil",
+    "minecraft:grindstone",
+    "minecraft:cauldron",
+    "minecraft:iron_trapdoor",
+    "minecraft:emerald_block",
+    "minecraft:amethyst_block",
+    "minecraft:budding_amethyst",
+    "minecraft:amethyst_cluster",
+    "minecraft:iron_bars",
+    "minecraft:chain",
+    "minecraft:bell",
+    # Wood & Library furniture (1.20.1)
+    "minecraft:dark_oak_planks",
+    "minecraft:dark_oak_log",
+    "minecraft:stripped_dark_oak_log",
+    "minecraft:dark_oak_wood",
+    "minecraft:stripped_dark_oak_wood",
+    "minecraft:dark_oak_stairs",
+    "minecraft:dark_oak_slab",
+    "minecraft:dark_oak_fence",
+    "minecraft:dark_oak_trapdoor",
+    "minecraft:dark_oak_button",
+    "minecraft:dark_oak_pressure_plate",
+    "minecraft:spruce_planks",
+    "minecraft:spruce_log",
+    "minecraft:stripped_spruce_log",
+    "minecraft:spruce_stairs",
+    "minecraft:spruce_slab",
+    "minecraft:spruce_fence",
+    "minecraft:spruce_trapdoor",
+    "minecraft:mangrove_planks",
+    "minecraft:mangrove_stairs",
+    "minecraft:mangrove_slab",
+    "minecraft:mangrove_trapdoor",
+    "minecraft:oak_planks",
+    "minecraft:oak_stairs",
+    "minecraft:oak_slab",
+    "minecraft:oak_fence",
+    "minecraft:oak_trapdoor",
+    "minecraft:birch_trapdoor",
+    "minecraft:crimson_trapdoor",
+    "minecraft:bookshelf",
+    "minecraft:chiseled_bookshelf",
+    "minecraft:lectern",
+    "minecraft:enchanting_table",
+    "minecraft:cartography_table",
+    "minecraft:crafting_table",
+    "minecraft:loom",
+    "minecraft:stonecutter",
+    "minecraft:brewing_stand",
+    "minecraft:campfire",
+    "minecraft:soul_campfire",
+    "minecraft:barrel",
+    "minecraft:chest",
+    "minecraft:ender_chest",
+    "minecraft:ladder",
+    # Lighting
+    "minecraft:lantern",
+    "minecraft:soul_lantern",
+    "minecraft:candle",
+    "minecraft:white_candle",
+    "minecraft:yellow_candle",
+    "minecraft:green_candle",
+    "minecraft:red_candle",
+    "minecraft:ochre_froglight",
+    "minecraft:verdant_froglight",
+    "minecraft:pearlescent_froglight",
+    "minecraft:shroomlight",
+    "minecraft:glowstone",
+    "minecraft:sea_lantern",
+    "minecraft:end_rod",
+    "minecraft:obsidian",
+    "minecraft:crying_obsidian",
+    # Stained Glass, Terracotta, Carpets & Botanical
+    "minecraft:green_stained_glass",
+    "minecraft:green_stained_glass_pane",
+    "minecraft:lime_stained_glass",
+    "minecraft:lime_stained_glass_pane",
+    "minecraft:cyan_stained_glass",
+    "minecraft:cyan_stained_glass_pane",
+    "minecraft:yellow_stained_glass",
+    "minecraft:yellow_stained_glass_pane",
+    "minecraft:black_stained_glass",
+    "minecraft:black_stained_glass_pane",
+    "minecraft:red_stained_glass",
+    "minecraft:red_stained_glass_pane",
+    "minecraft:purple_stained_glass",
+    "minecraft:purple_stained_glass_pane",
+    "minecraft:tinted_glass",
+    "minecraft:green_glazed_terracotta",
+    "minecraft:cyan_glazed_terracotta",
+    "minecraft:yellow_glazed_terracotta",
+    "minecraft:green_terracotta",
+    "minecraft:cyan_terracotta",
+    "minecraft:brown_terracotta",
+    "minecraft:green_wool",
+    "minecraft:red_wool",
+    "minecraft:black_wool",
+    "minecraft:brown_wool",
+    "minecraft:cyan_wool",
+    "minecraft:yellow_wool",
+    "minecraft:orange_wool",
+    "minecraft:white_wool",
+    "minecraft:light_gray_wool",
+    "minecraft:green_carpet",
+    "minecraft:moss_carpet",
+    "minecraft:yellow_carpet",
+    "minecraft:brown_carpet",
+    "minecraft:red_carpet",
+    "minecraft:gray_carpet",
+    "minecraft:cyan_carpet",
+    "minecraft:orange_carpet",
+    "minecraft:white_carpet",
+    "minecraft:black_carpet",
+    "minecraft:moss_block",
+    "minecraft:dirt",
+    "minecraft:rooted_dirt",
+    "minecraft:grass_block",
+    "minecraft:podzol",
+    "minecraft:water",
+    "minecraft:lily_pad",
+    "minecraft:azalea_leaves",
+    "minecraft:flowering_azalea_leaves",
+    "minecraft:oak_leaves",
+    "minecraft:dark_oak_leaves",
+    "minecraft:azalea",
+    "minecraft:flowering_azalea",
+    "minecraft:fern",
+    "minecraft:spore_blossom",
+    "minecraft:cave_vines",
+    "minecraft:cave_vines_plant",
+    "minecraft:bamboo",
+    # Mystic Fungal Abyss flora (1.16+ Nether fungi, 100% 1.20.1 vanilla)
+    "minecraft:netherrack",
+    "minecraft:soul_soil",
+    "minecraft:warped_nylium",
+    "minecraft:crimson_nylium",
+    "minecraft:warped_stem",
+    "minecraft:stripped_warped_stem",
+    "minecraft:warped_hyphae",
+    "minecraft:warped_wart_block",
+    "minecraft:warped_planks",
+    "minecraft:warped_stairs",
+    "minecraft:warped_slab",
+    "minecraft:warped_fence",
+    "minecraft:crimson_stem",
+    "minecraft:stripped_crimson_stem",
+    "minecraft:crimson_hyphae",
+    "minecraft:nether_wart_block",
+    "minecraft:crimson_planks",
+    "minecraft:crimson_stairs",
+    "minecraft:crimson_slab",
+    "minecraft:crimson_fence",
+    "minecraft:warped_fungus",
+    "minecraft:crimson_fungus",
+    "minecraft:warped_roots",
+    "minecraft:crimson_roots",
+    "minecraft:nether_sprouts",
+    "minecraft:twisting_vines",
+    "minecraft:twisting_vines_plant",
+    "minecraft:weeping_vines",
+    "minecraft:weeping_vines_plant",
+    "minecraft:flower_pot",
+    "minecraft:potted_fern",
+    "minecraft:potted_azalea_bush",
+    "minecraft:potted_flowering_azalea_bush",
+    "minecraft:potted_oak_sapling",
+    "minecraft:potted_bamboo",
+    "minecraft:decorated_pot",
+})
+
+CW_DIR = {"north": "east", "east": "south", "south": "west", "west": "north"}
+DIR_VEC = {
+    "north": (0, 0, -1),
+    "south": (0, 0, 1),
+    "east": (1, 0, 0),
+    "west": (-1, 0, 0),
+    "up": (0, 1, 0),
+    "down": (0, -1, 0),
+}
+OPPOSITE_DIR = {
+    "north": "south",
+    "south": "north",
+    "east": "west",
+    "west": "east",
+    "up": "down",
+    "down": "up",
+}
+
+NON_FULL_CONNECT_BLOCKS: frozenset[str] = frozenset({
+    "minecraft:air",
+    "minecraft:cave_air",
+    "minecraft:structure_void",
+    "minecraft:lantern",
+    "minecraft:soul_lantern",
+    "minecraft:chain",
+    "minecraft:candle",
+    "minecraft:white_candle",
+    "minecraft:yellow_candle",
+    "minecraft:green_candle",
+    "minecraft:end_rod",
+    "minecraft:ladder",
+    "minecraft:lectern",
+    "minecraft:enchanting_table",
+    "minecraft:bell",
+    "minecraft:flower_pot",
+    "minecraft:potted_fern",
+    "minecraft:potted_azalea_bush",
+    "minecraft:potted_flowering_azalea_bush",
+    "minecraft:potted_oak_sapling",
+    "minecraft:potted_bamboo",
+    "minecraft:decorated_pot",
+    "minecraft:chest",
+    "minecraft:ender_chest",
+    "minecraft:dark_oak_button",
+    "minecraft:dark_oak_pressure_plate",
+    "minecraft:red_candle",
+    "minecraft:brewing_stand",
+    "minecraft:stonecutter",
+    "minecraft:anvil",
+    "minecraft:grindstone",
+    "minecraft:campfire",
+    "minecraft:soul_campfire",
+    "minecraft:hopper",
+    "minecraft:water",
+    "minecraft:lily_pad",
+    "minecraft:azalea",
+    "minecraft:flowering_azalea",
+    "minecraft:fern",
+    "minecraft:spore_blossom",
+    "minecraft:cave_vines",
+    "minecraft:cave_vines_plant",
+    "minecraft:bamboo",
+    "minecraft:warped_fungus",
+    "minecraft:crimson_fungus",
+    "minecraft:warped_roots",
+    "minecraft:crimson_roots",
+    "minecraft:nether_sprouts",
+    "minecraft:twisting_vines",
+    "minecraft:twisting_vines_plant",
+    "minecraft:weeping_vines",
+    "minecraft:weeping_vines_plant",
+    "minecraft:amethyst_cluster",
+})
+
+
+def rotate_dir_cw(direction: str, steps: int) -> str:
+    d = direction
+    for _ in range(steps % 4):
+        d = CW_DIR.get(d, d)
+    return d
+
+
+def rotate_props_cw(props: dict[str, str], steps: int) -> dict[str, str]:
+    steps = steps % 4
+    if steps == 0 or not props:
+        return dict(props)
+    out = dict(props)
+    if "facing" in out and out["facing"] in CW_DIR:
+        out["facing"] = rotate_dir_cw(out["facing"], steps)
+    if "axis" in out and out["axis"] in ("x", "z") and (steps % 2 == 1):
+        out["axis"] = "z" if out["axis"] == "x" else "x"
+    if "orientation" in out:
+        parts = out["orientation"].split("_", 1)
+        if len(parts) == 2:
+            front, top = parts
+            front = rotate_dir_cw(front, steps) if front in CW_DIR else front
+            top = rotate_dir_cw(top, steps) if top in CW_DIR else top
+            out["orientation"] = f"{front}_{top}"
+    if any(k in props for k in ("north", "east", "south", "west")):
+        for d in ("north", "east", "south", "west"):
+            if d in props:
+                out[rotate_dir_cw(d, steps)] = props[d]
+    return out
+
+
+def _is_full_solid_for_connect(name: str, props: dict[str, str]) -> bool:
+    if name in NON_FULL_CONNECT_BLOCKS:
+        return False
+    if name.endswith(("_carpet", "_trapdoor", "_slab", "_stairs", "_fence", "_wall", "_pane")):
+        if name.endswith("_slab") and props.get("type") == "double":
+            return True
+        return False
+    if name in ("minecraft:iron_bars", "minecraft:jigsaw"):
+        return False
+    return True
+
+
+def make_written_book_nbt(title: str, author: str, pages: list[str]) -> Tag:
+    """Create a 1.20.1 minecraft:lectern block entity NBT holding a readable written_book."""
+    page_tags = [
+        String(json.dumps({"text": page}, ensure_ascii=True))
+        for page in pages
+    ]
+    return Compound({
+        "id": String("minecraft:lectern"),
+        "Book": Compound({
+            "id": String("minecraft:written_book"),
+            "Count": Byte(1),
+            "tag": Compound({
+                "title": String(title),
+                "author": String(author),
+                "resolved": Byte(1),
+                "pages": List(TAG_STRING, page_tags),
+            }),
+        }),
+        "Page": Int(0),
+    })
+
+
+@dataclass(frozen=True)
+class BlockEntry:
+    name: str
+    props: tuple[tuple[str, str], ...]
+    nbt: Tag | None = None
+
+    def props_dict(self) -> dict[str, str]:
+        return dict(self.props)
+
+
+@dataclass(frozen=True)
+class JigsawSocket:
+    pos: tuple[int, int, int]
+    orientation: str
+    name: str
+    target: str
+    pool: str
+    final_state: str
+    joint: str
+
+
+class StructureBuilder:
+    """3D voxel builder targeting Minecraft Java Edition 1.20.1 .nbt structures."""
+
+    def __init__(self, sx: int, sy: int, sz: int, name: str = "unnamed") -> None:
+        if not (1 <= sx <= MC_MAX_STRUCTURE_SIZE and 1 <= sy <= MC_MAX_STRUCTURE_SIZE and 1 <= sz <= MC_MAX_STRUCTURE_SIZE):
+            raise ValueError(
+                f"Structure '{name}' size {(sx, sy, sz)} exceeds vanilla Structure Block max ({MC_MAX_STRUCTURE_SIZE})"
+            )
+        self.sx = sx
+        self.sy = sy
+        self.sz = sz
+        self.name = name
+        self._blocks: dict[tuple[int, int, int], BlockEntry] = {}
+        self.sockets: list[JigsawSocket] = []
+        self.entities: list[dict[str, Any]] = []
+
+    def add_entity(self, x: float, y: float, z: float, block_pos: tuple[int, int, int], entity_nbt: Tag) -> None:
+        """Embed an entity (e.g. minecraft:marker) inside this .nbt template."""
+        self.entities.append({
+            "pos": (float(x), float(y), float(z)),
+            "blockPos": tuple(int(c) for c in block_pos),
+            "nbt": entity_nbt,
+        })
+
+    def paste_from(
+        self,
+        other: "StructureBuilder",
+        ox: int,
+        oy: int,
+        oz: int,
+        *,
+        rot_cw: int = 0,
+        replace_jigsaw_with: str | None = "minecraft:air",
+        copy_entities: bool = True,
+    ) -> None:
+        """Stamp another StructureBuilder into this canvas at (ox, oy, oz) with optional 90-deg CW rotation."""
+        steps = rot_cw % 4
+        sx, sy, sz = other.sx, other.sy, other.sz
+        for (bx, by, bz), entry in other._blocks.items():
+            rx, rz = bx, bz
+            cur_sx, cur_sz = sx, sz
+            for _ in range(steps):
+                rx, rz = cur_sz - 1 - rz, rx
+                cur_sx, cur_sz = cur_sz, cur_sx
+            tx, ty, tz = ox + rx, oy + by, oz + rz
+            if not self.in_bounds(tx, ty, tz):
+                continue
+            if entry.name == "minecraft:jigsaw" and replace_jigsaw_with is not None:
+                self.set_block(tx, ty, tz, replace_jigsaw_with)
+            else:
+                rprops = rotate_props_cw(entry.props_dict(), steps)
+                self.set_block(tx, ty, tz, entry.name, rprops, nbt=entry.nbt)
+        if copy_entities:
+            for ent in other.entities:
+                ex, ey, ez = ent["pos"]
+                bpx, bpy, bpz = ent["blockPos"]
+                cur_sx, cur_sz = sx, sz
+                for _ in range(steps):
+                    ex, ez = cur_sz - ez, ex
+                    bpx, bpz = cur_sz - 1 - bpz, bpx
+                    cur_sx, cur_sz = cur_sz, cur_sx
+                self.add_entity(ox + ex, oy + ey, oz + ez, (ox + bpx, oy + bpy, oz + bpz), ent["nbt"])
+
+    def in_bounds(self, x: int, y: int, z: int) -> bool:
+        return 0 <= x < self.sx and 0 <= y < self.sy and 0 <= z < self.sz
+
+    def set_block(
+        self,
+        x: int,
+        y: int,
+        z: int,
+        block: str,
+        props: dict[str, str] | None = None,
+        nbt: Tag | None = None,
+        *,
+        overwrite: bool = True,
+    ) -> None:
+        if not self.in_bounds(x, y, z):
+            raise IndexError(f"Block pos {(x, y, z)} out of bounds for {(self.sx, self.sy, self.sz)} in '{self.name}'")
+        if block not in VALID_1_20_1_BLOCKS:
+            raise ValueError(f"Block '{block}' is not in the verified 1.20.1 block whitelist!")
+        if not overwrite and (x, y, z) in self._blocks:
+            return
+        norm_props = tuple(sorted((str(k), str(v)) for k, v in (props or {}).items()))
+        self._blocks[(x, y, z)] = BlockEntry(block, norm_props, nbt)
+
+    def clear_block(self, x: int, y: int, z: int) -> None:
+        """Remove block entry (leaves world block untouched like structure_void)."""
+        self._blocks.pop((x, y, z), None)
+
+    def get_block(self, x: int, y: int, z: int) -> BlockEntry | None:
+        return self._blocks.get((x, y, z))
+
+    def fill(
+        self,
+        x1: int,
+        y1: int,
+        z1: int,
+        x2: int,
+        y2: int,
+        z2: int,
+        block: str,
+        props: dict[str, str] | None = None,
+        *,
+        overwrite: bool = True,
+    ) -> None:
+        xa, xb = min(x1, x2), max(x1, x2)
+        ya, yb = min(y1, y2), max(y1, y2)
+        za, zb = min(z1, z2), max(z1, z2)
+        for y in range(ya, yb + 1):
+            for x in range(xa, xb + 1):
+                for z in range(za, zb + 1):
+                    self.set_block(x, y, z, block, props, overwrite=overwrite)
+
+    def set_rot4(
+        self,
+        cx: int,
+        cz: int,
+        dx: int,
+        y: int,
+        dz: int,
+        block: str,
+        props: dict[str, str] | None = None,
+        nbt: Tag | None = None,
+        *,
+        overwrite: bool = True,
+    ) -> None:
+        """Place a block at all 4 rotational symmetries around (cx, cz), rotating directional properties."""
+        base_props = dict(props or {})
+        offsets = [
+            (dx, dz),
+            (-dz, dx),
+            (-dx, -dz),
+            (dz, -dx),
+        ]
+        seen: set[tuple[int, int]] = set()
+        for step, (ox, oz) in enumerate(offsets):
+            rx, rz = cx + ox, cz + oz
+            if (rx, rz) in seen:
+                continue
+            seen.add((rx, rz))
+            rprops = rotate_props_cw(base_props, step)
+            self.set_block(rx, y, rz, block, rprops, nbt=nbt, overwrite=overwrite)
+
+    def set_jigsaw(
+        self,
+        x: int,
+        y: int,
+        z: int,
+        orientation: str,
+        *,
+        name: str,
+        target: str,
+        pool: str,
+        final_state: str = "minecraft:air",
+        joint: str = "aligned",
+    ) -> None:
+        """Place a Minecraft 1.20.1 Jigsaw block and record its socket metadata."""
+        if joint not in ("aligned", "rollable"):
+            raise ValueError(f"Invalid jigsaw joint: {joint}")
+        jigsaw_nbt = Compound({
+            "id": String("minecraft:jigsaw"),
+            "name": String(name),
+            "target": String(target),
+            "pool": String(pool),
+            "final_state": String(final_state),
+            "joint": String(joint),
+        })
+        self.set_block(x, y, z, "minecraft:jigsaw", {"orientation": orientation}, nbt=jigsaw_nbt)
+        self.sockets.append(
+            JigsawSocket(
+                pos=(x, y, z),
+                orientation=orientation,
+                name=name,
+                target=target,
+                pool=pool,
+                final_state=final_state,
+                joint=joint,
+            )
+        )
+
+    def auto_connect(self) -> None:
+        """Compute accurate blockstate connections for fences, glass panes, iron bars, and walls.
+
+        Minecraft Structure Templates do not trigger neighbor updates on load, so setting
+        exact connection states in the .nbt prevents disconnected fences, panes, and walls.
+        """
+        snapshot = dict(self._blocks)
+        for (x, y, z), entry in snapshot.items():
+            name = entry.name
+            props = entry.props_dict()
+
+            if name.endswith("_fence"):
+                for d, (vx, vy, vz) in (("north", (0, 0, -1)), ("south", (0, 0, 1)), ("east", (1, 0, 0)), ("west", (-1, 0, 0))):
+                    nb = snapshot.get((x + vx, y + vy, z + vz))
+                    connected = False
+                    if nb is not None:
+                        if nb.name.endswith("_fence") or _is_full_solid_for_connect(nb.name, nb.props_dict()):
+                            connected = True
+                    props[d] = "true" if connected else "false"
+                props.setdefault("waterlogged", "false")
+                self.set_block(x, y, z, name, props, nbt=entry.nbt)
+
+            elif name.endswith("_stained_glass_pane") or name == "minecraft:iron_bars":
+                for d, (vx, vy, vz) in (("north", (0, 0, -1)), ("south", (0, 0, 1)), ("east", (1, 0, 0)), ("west", (-1, 0, 0))):
+                    nb = snapshot.get((x + vx, y + vy, z + vz))
+                    connected = False
+                    if nb is not None:
+                        if (
+                            nb.name.endswith("_stained_glass_pane")
+                            or nb.name == "minecraft:iron_bars"
+                            or nb.name.endswith("_stained_glass")
+                            or nb.name == "minecraft:tinted_glass"
+                            or _is_full_solid_for_connect(nb.name, nb.props_dict())
+                        ):
+                            connected = True
+                    props[d] = "true" if connected else "false"
+                props.setdefault("waterlogged", "false")
+                self.set_block(x, y, z, name, props, nbt=entry.nbt)
+
+            elif name.endswith("_wall"):
+                above = snapshot.get((x, y + 1, z))
+                above_solid = above is not None and (
+                    above.name.endswith("_wall") or _is_full_solid_for_connect(above.name, above.props_dict())
+                )
+                conn_dirs: list[str] = []
+                for d, (vx, vy, vz) in (("north", (0, 0, -1)), ("south", (0, 0, 1)), ("east", (1, 0, 0)), ("west", (-1, 0, 0))):
+                    nb = snapshot.get((x + vx, y + vy, z + vz))
+                    if nb is not None and (nb.name.endswith("_wall") or _is_full_solid_for_connect(nb.name, nb.props_dict())):
+                        props[d] = "tall" if above_solid else "low"
+                        conn_dirs.append(d)
+                    else:
+                        props[d] = "none"
+                straight_ns = set(conn_dirs) == {"north", "south"}
+                straight_ew = set(conn_dirs) == {"east", "west"}
+                has_post_above = above is not None and above.name in ("minecraft:lantern", "minecraft:soul_lantern", "minecraft:end_rod")
+                props["up"] = "true" if (has_post_above or not (straight_ns or straight_ew)) else "false"
+                props.setdefault("waterlogged", "false")
+                self.set_block(x, y, z, name, props, nbt=entry.nbt)
+
+    def to_nbt(self) -> Tag:
+        """Serialize structure into a valid Minecraft 1.20.1 Structure Template NBT Compound."""
+        palette_index: dict[tuple[str, tuple[tuple[str, str], ...]], int] = {}
+        palette_tags: list[Tag] = []
+        block_tags: list[Tag] = []
+
+        for (x, y, z) in sorted(self._blocks.keys(), key=lambda p: (p[1], p[2], p[0])):
+            entry = self._blocks[(x, y, z)]
+            key = (entry.name, entry.props)
+            idx = palette_index.get(key)
+            if idx is None:
+                idx = len(palette_tags)
+                palette_index[key] = idx
+                p_fields: dict[str, Tag] = {"Name": String(entry.name)}
+                if entry.props:
+                    p_fields["Properties"] = Compound({k: String(v) for k, v in entry.props})
+                palette_tags.append(Compound(p_fields))
+
+            b_fields: dict[str, Tag] = {
+                "pos": List(TAG_INT, [Int(x), Int(y), Int(z)]),
+                "state": Int(idx),
+            }
+            if entry.nbt is not None:
+                b_fields["nbt"] = entry.nbt
+            block_tags.append(Compound(b_fields))
+
+        entity_tags: list[Tag] = []
+        for ent in self.entities:
+            ex, ey, ez = ent["pos"]
+            bpx, bpy, bpz = ent["blockPos"]
+            entity_tags.append(Compound({
+                "pos": List(TAG_DOUBLE, [Double(ex), Double(ey), Double(ez)]),
+                "blockPos": List(TAG_INT, [Int(bpx), Int(bpy), Int(bpz)]),
+                "nbt": ent["nbt"],
+            }))
+
+        return Compound({
+            "DataVersion": Int(MC_1_20_1_DATA_VERSION),
+            "size": List(TAG_INT, [Int(self.sx), Int(self.sy), Int(self.sz)]),
+            "palette": List(TAG_COMPOUND, palette_tags),
+            "blocks": List(TAG_COMPOUND, block_tags),
+            "entities": List(TAG_COMPOUND, entity_tags) if entity_tags else List(TAG_END, []),
+        })
+
+    def save(self, path: str | Path) -> None:
+        write_nbt(path, self.to_nbt(), root_name="", compress=True)
+
+    def export_compact_json(self) -> dict[str, Any]:
+        """Export lightweight palette+voxel structure for offline HTML 3D/slice preview."""
+        palette: list[str] = []
+        pal_idx: dict[str, int] = {}
+        voxels: list[list[int]] = []
+        for (x, y, z), entry in self._blocks.items():
+            if entry.name in ("minecraft:air", "minecraft:cave_air", "minecraft:structure_void"):
+                continue
+            idx = pal_idx.get(entry.name)
+            if idx is None:
+                idx = len(palette)
+                pal_idx[entry.name] = idx
+                palette.append(entry.name)
+            voxels.append([x, y, z, idx])
+        return {
+            "name": self.name,
+            "size": [self.sx, self.sy, self.sz],
+            "palette": palette,
+            "voxels": voxels,
+            "sockets": [
+                {
+                    "pos": list(s.pos),
+                    "orientation": s.orientation,
+                    "name": s.name,
+                    "target": s.target,
+                    "pool": s.pool,
+                    "final_state": s.final_state,
+                    "joint": s.joint,
+                }
+                for s in self.sockets
+            ],
+        }
