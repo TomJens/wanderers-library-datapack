@@ -109,6 +109,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     position: absolute; bottom: 10px; left: 12px; background: rgba(10,14,18,0.88);
     border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 12px; pointer-events: none;
   }
+  #stats3d {
+    font-size: 18px; padding: 8px 15px; border-radius: 8px; line-height: 1.4;
+    max-width: calc(100% - 24px); pointer-events: auto; user-select: text; -webkit-user-select: text; cursor: text;
+  }
 </style>
 </head>
 <body>

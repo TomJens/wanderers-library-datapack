@@ -50,6 +50,49 @@ from .structure import StructureBuilder
 
 NAMESPACE = "wanderers_library"
 PACK_FORMAT_1_20_1 = 15
+OVERRIDES_DIR = Path(__file__).resolve().parent.parent / "overrides" / "structures"
+
+# Maps source hub/hall templates to their Jigsaw-stripped macro-grid room core & threshold carpet.
+_DERIVED_ROOM_CORES: dict[str, tuple[str, str]] = {
+    "hall/grand_reading_room_secondary": ("rooms/grand_hall_core", "minecraft:green_carpet"),
+    "hubs/spiral_stair_atrium": ("rooms/spiral_hub_core", "minecraft:green_carpet"),
+    "hubs/suspension_bridge_chasm": ("rooms/bridge_hub_core", "minecraft:green_carpet"),
+    "hubs/escher_inverted_vault": ("rooms/escher_hub_core", "minecraft:green_carpet"),
+    "hubs/reading_atrium": ("rooms/reading_hub_core", "minecraft:green_carpet"),
+    "hubs/library_reception": ("rooms/reception_hub_core", "minecraft:green_carpet"),
+    "hubs/scriptorium_bindery": ("rooms/scriptorium_hub_core", "minecraft:green_carpet"),
+    "hubs/cartography_orrery": ("rooms/orrery_hub_core", "minecraft:green_carpet"),
+    "hubs/tea_room_lounge": ("rooms/tea_hub_core", "minecraft:green_carpet"),
+    "hubs/bookshop_salon": ("rooms/salon_hub_core", "minecraft:green_carpet"),
+    "restricted/prison_containment": ("rooms/rest_prison_core", "minecraft:red_carpet"),
+    "restricted/guard_quarters": ("rooms/rest_guard_core", "minecraft:red_carpet"),
+    "restricted/mechanism_chamber": ("rooms/rest_mech_core", "minecraft:red_carpet"),
+    "restricted/chains_iron_storage": ("rooms/rest_chains_core", "minecraft:red_carpet"),
+}
+
+
+def _apply_structure_overrides(out: dict[str, StructureBuilder]) -> None:
+    """Apply hand-edited .nbt overrides from `overrides/structures/` and sync derived `rooms/*` cores."""
+    if not OVERRIDES_DIR.exists():
+        return
+    direct_keys: set[str] = set()
+    for nbt_path in sorted(OVERRIDES_DIR.rglob("*.nbt")):
+        rel = nbt_path.relative_to(OVERRIDES_DIR).as_posix()[:-4]
+        out[rel] = StructureBuilder.from_nbt(nbt_path, name=rel)
+        direct_keys.add(rel)
+
+    for src_key, (room_key, carpet) in _DERIVED_ROOM_CORES.items():
+        if src_key in direct_keys and room_key not in direct_keys:
+            src = out[src_key]
+            dst = StructureBuilder(src.sx, src.sy, src.sz, name=room_key)
+            dst.paste_from(src, 0, 0, 0, rot_cw=0, replace_jigsaw_with=carpet)
+            out[room_key] = dst
+
+    if "hubs/escher_inverted_vault" in direct_keys and "tiles/escher_hub_tile" not in direct_keys:
+        from .modules.macro_tiles import _build_medium_hub_tile
+        out["tiles/escher_hub_tile"] = _build_medium_hub_tile(
+            "tiles/escher_hub_tile", out["hubs/escher_inverted_vault"], seed=7103
+        )
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -103,6 +146,7 @@ def build_all_structures() -> dict[str, StructureBuilder]:
     out.update(build_all_maze_and_room_parts())
     out.update(build_all_courtyards())
     out.update(build_all_restricted_archives())
+    _apply_structure_overrides(out)
     return out
 
 

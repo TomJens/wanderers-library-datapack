@@ -502,6 +502,14 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
         if "summon minecraft:marker 0 " in ctxt:
             errors.append(f"{cursor_fn} summons cursor at hardcoded origin `0 64 0` instead of `~ ~ ~`!")
 
+    # Verify first-entry arrival safety (pin player during chunk load, absolute origin portal search, dimension-wide void net)
+    fa_txt = (data_root / "functions" / "portal" / "finish_arrival.mcfunction").read_text(encoding="utf-8")
+    if "x=23,y=66,z=23" not in fa_txt or "run tp @s 23.5 66.0 10.5" not in fa_txt:
+        errors.append("finish_arrival.mcfunction must pin arriving players and use absolute origin coords x=23,y=66,z=23!")
+    tick_txt = (data_root / "functions" / "tick.mcfunction").read_text(encoding="utf-8")
+    if "y=-10,dy=30" in tick_txt:
+        errors.append("tick.mcfunction void safety net uses broken `y=-10,dy=30` without `at @s`!")
+
     # Verify all 4 Restricted Medium Hubs (21x27x21, 8 sockets) & all Style-Transition arms (green outer -> red inner!)
     for rhub in ("restricted/prison_containment", "restricted/guard_quarters", "restricted/mechanism_chamber", "restricted/chains_iron_storage"):
         rt = templates[f"{namespace}:{rhub}"]

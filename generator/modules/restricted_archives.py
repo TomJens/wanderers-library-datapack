@@ -525,6 +525,106 @@ def _build_restricted_gallery_arm(length: int, seed: int) -> StructureBuilder:
     return sb
 
 
+def _swap_preserving_props(sb: StructureBuilder, x: int, y: int, z: int, new_block: str) -> None:
+    """Replace block name at (x, y, z) while preserving its existing blockstate properties (e.g. stairs facing/half)."""
+    cell = sb._blocks.get((x, y, z))
+    props = dict(cell.props) if (cell is not None and cell.props) else None
+    sb.set_block(x, y, z, new_block, props)
+
+
+def _apply_ground_transition_gradient(sb: StructureBuilder, length: int, seam_z: int) -> None:
+    """Apply organic blackstone/deepslate dithering gradient outward from `seam_z` into the Normal side (z < seam_z).
+
+    Mirrors the handcrafted gradient in `overrides/structures/arms/trans_u20_e.nbt`:
+    - d=0 (checkpoint seam): subtle 1-block deepslate bleed into the blackstone floor.
+    - d=1..5 (moving into Normal side, strictly z > 0 so z=0 outer edge stays 100% Normal):
+      - Exposed floor strips (x=2, 6) taper from blackstone back to polished_deepslate.
+      - Outer jamb walls (x=0, 8) stagger y=3,5 -> y=2,4 -> y=2 into blackstone/chiseled_blackstone.
+      - Vaulted arch stairs (y=6,7,8) alternate diagonally in a spiral dither.
+      - Ceiling apex keystone (x=4, y=9) pulses at d=1 and d=3.
+    """
+    # d=0: subtle Normal bleed into checkpoint floor
+    sb.set_block(2, 1, seam_z, "minecraft:polished_deepslate")
+
+    # d=1..5 outward into Normal Library (never touch z=0 outer boundary)
+    floor_pattern: dict[int, tuple[int, ...]] = {
+        1: (2, 6),
+        2: (2, 5),
+        3: (6,),
+        4: (2,),
+        5: (6,),
+    }
+    wall_pattern: dict[int, tuple[tuple[int, str], ...]] = {
+        1: ((3, "minecraft:polished_blackstone_bricks"), (5, "minecraft:chiseled_polished_blackstone")),
+        2: ((2, "minecraft:polished_blackstone_bricks"), (4, "minecraft:polished_blackstone_bricks")),
+        3: ((2, "minecraft:polished_blackstone_bricks"),),
+    }
+    stair_pattern: dict[int, tuple[tuple[int, int], ...]] = {
+        1: ((1, 6), (6, 7), (3, 8)),
+        2: ((7, 6), (2, 7), (5, 8)),
+        3: ((1, 6), (6, 7), (3, 8)),
+        4: ((7, 6), (2, 7)),
+        5: ((1, 6),),
+    }
+    for d in range(1, 6):
+        z = seam_z - d
+        if z <= 0:
+            break
+        for fx in floor_pattern.get(d, ()):
+            sb.set_block(fx, 1, z, "minecraft:polished_blackstone")
+        for wy, wblk in wall_pattern.get(d, ()):
+            sb.set_block(0, wy, z, wblk)
+            sb.set_block(8, wy, z, wblk)
+        for sx, sy in stair_pattern.get(d, ()):
+            _swap_preserving_props(sb, sx, sy, z, "minecraft:polished_blackstone_brick_stairs")
+        if d in (1, 3):
+            sb.set_block(4, 9, z, "minecraft:chiseled_polished_blackstone")
+
+
+def _apply_gallery_transition_gradient(sb: StructureBuilder, mid: int) -> None:
+    """Apply exact handcrafted blackstone/crimson gradient from `overrides/structures/arms/trans_u20_e.nbt`.
+
+    Canonical North-facing coordinates (width 7: x=0..6, checkpoint at z=mid, Normal side z < mid):
+    - d=0 (z=mid): 1-block dark_oak_planks bleed at (x=2, y=1).
+    - d=1..5 (z=mid-1..mid-5, strictly z > 0):
+      - Floor (y=1): crimson_planks taper (2,4) -> (1,5) -> (1,) -> (4,) -> (2,).
+      - Walls (x=0,6): d=1 y=3,5 (bricks, chiseled), d=2 y=2,4 (bricks), d=3 y=2 (bricks).
+      - Arch stairs (y=6,7): alternating diagonal dither for d=1..4.
+    """
+    # d=0: subtle Normal bleed into checkpoint floor
+    sb.set_block(2, 1, mid, "minecraft:dark_oak_planks")
+
+    floor_pattern: dict[int, tuple[int, ...]] = {
+        1: (2, 4),
+        2: (1, 5),
+        3: (1,),
+        4: (4,),
+        5: (2,),
+    }
+    wall_pattern: dict[int, tuple[tuple[int, str], ...]] = {
+        1: ((3, "minecraft:polished_blackstone_bricks"), (5, "minecraft:chiseled_polished_blackstone")),
+        2: ((2, "minecraft:polished_blackstone_bricks"), (4, "minecraft:polished_blackstone_bricks")),
+        3: ((2, "minecraft:polished_blackstone_bricks"),),
+    }
+    stair_pattern: dict[int, tuple[tuple[int, int], ...]] = {
+        1: ((1, 6), (4, 7)),
+        2: ((5, 6), (2, 7)),
+        3: ((1, 6), (4, 7)),
+        4: ((5, 6), (2, 7)),
+    }
+    for d in range(1, 6):
+        z = mid - d
+        if z <= 0:
+            break
+        for fx in floor_pattern.get(d, ()):
+            sb.set_block(fx, 1, z, "minecraft:crimson_planks")
+        for wy, wblk in wall_pattern.get(d, ()):
+            sb.set_block(0, wy, z, wblk)
+            sb.set_block(6, wy, z, wblk)
+        for sx, sy in stair_pattern.get(d, ()):
+            _swap_preserving_props(sb, sx, sy, z, "minecraft:polished_blackstone_brick_stairs")
+
+
 def _build_transition_ground_arm(length: int, seed: int) -> StructureBuilder:
     """Canonical North-facing Style-Transition Checkpoint Corridor (9x11xlength).
 
@@ -581,6 +681,7 @@ def _build_transition_ground_arm(length: int, seed: int) -> StructureBuilder:
                 if z == length - 3:
                     sb.set_block(cx, 8, z, "minecraft:chain", {"axis": "y", "waterlogged": "false"})
                     sb.set_block(cx, 7, z, "minecraft:soul_lantern", {"hanging": "true", "waterlogged": "false"})
+    _apply_ground_transition_gradient(sb, length, mid - 1)
     sb.auto_connect()
     return sb
 
@@ -611,6 +712,7 @@ def _build_transition_gallery_arm(length: int, seed: int) -> StructureBuilder:
             _carve_restricted_gallery_slice(sb, 3, 0, z, carpet="minecraft:red_carpet")
             if z == length - 3:
                 sb.set_block(3, 7, z, "minecraft:soul_lantern", {"hanging": "true", "waterlogged": "false"})
+    _apply_gallery_transition_gradient(sb, mid)
     sb.auto_connect()
     return sb
 

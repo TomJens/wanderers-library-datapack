@@ -22,6 +22,7 @@ from .nbt import (
     TAG_INT,
     TAG_STRING,
     Tag,
+    read_nbt,
     write_nbt,
 )
 
@@ -292,6 +293,39 @@ VALID_1_20_1_BLOCKS: frozenset[str] = frozenset({
     "minecraft:potted_oak_sapling",
     "minecraft:potted_bamboo",
     "minecraft:decorated_pot",
+    # Banners (1.20.1 vanilla)
+    "minecraft:white_banner",
+    "minecraft:white_wall_banner",
+    "minecraft:orange_banner",
+    "minecraft:orange_wall_banner",
+    "minecraft:magenta_banner",
+    "minecraft:magenta_wall_banner",
+    "minecraft:light_blue_banner",
+    "minecraft:light_blue_wall_banner",
+    "minecraft:yellow_banner",
+    "minecraft:yellow_wall_banner",
+    "minecraft:lime_banner",
+    "minecraft:lime_wall_banner",
+    "minecraft:pink_banner",
+    "minecraft:pink_wall_banner",
+    "minecraft:gray_banner",
+    "minecraft:gray_wall_banner",
+    "minecraft:light_gray_banner",
+    "minecraft:light_gray_wall_banner",
+    "minecraft:cyan_banner",
+    "minecraft:cyan_wall_banner",
+    "minecraft:purple_banner",
+    "minecraft:purple_wall_banner",
+    "minecraft:blue_banner",
+    "minecraft:blue_wall_banner",
+    "minecraft:brown_banner",
+    "minecraft:brown_wall_banner",
+    "minecraft:green_banner",
+    "minecraft:green_wall_banner",
+    "minecraft:red_banner",
+    "minecraft:red_wall_banner",
+    "minecraft:black_banner",
+    "minecraft:black_wall_banner",
 })
 
 CW_DIR = {"north": "east", "east": "south", "south": "west", "west": "north"}
@@ -740,6 +774,53 @@ class StructureBuilder:
 
     def save(self, path: str | Path) -> None:
         write_nbt(path, self.to_nbt(), root_name="", compress=True)
+
+    @classmethod
+    def from_nbt(cls, path: str | Path, name: str = "structure") -> "StructureBuilder":
+        """Load a Minecraft 1.20.1 .nbt Structure Template into a StructureBuilder."""
+        _, root = read_nbt(path)
+        sx, sy, sz = [int(t.value) for t in root.value["size"].value[1]]
+        sb = cls(sx, sy, sz, name=name)
+
+        palette: list[tuple[str, dict[str, str]]] = []
+        for entry in root.value["palette"].value[1]:
+            bname = str(entry.value["Name"].value)
+            props: dict[str, str] = {}
+            if "Properties" in entry.value:
+                for k, v in entry.value["Properties"].value.items():
+                    props[str(k)] = str(v.value)
+            palette.append((bname, props))
+
+        for blk in root.value["blocks"].value[1]:
+            bx, by, bz = [int(t.value) for t in blk.value["pos"].value[1]]
+            bname, props = palette[int(blk.value["state"].value)]
+            bnbt = blk.value.get("nbt")
+            if bname == "minecraft:jigsaw" and bnbt is not None:
+                nv = bnbt.value
+                sb.set_jigsaw(
+                    bx,
+                    by,
+                    bz,
+                    props.get("orientation", "north_up"),
+                    name=str(nv["name"].value),
+                    target=str(nv["target"].value),
+                    pool=str(nv["pool"].value),
+                    final_state=str(nv["final_state"].value),
+                    joint=str(nv.get("joint", String("aligned")).value),
+                )
+            else:
+                sb.set_block(bx, by, bz, bname, props or None, nbt=bnbt)
+
+        if "entities" in root.value:
+            for ent in root.value["entities"].value[1]:
+                epos = [float(t.value) for t in ent.value["pos"].value[1]]
+                ebpos = [int(t.value) for t in ent.value["blockPos"].value[1]]
+                sb.entities.append({
+                    "pos": (epos[0], epos[1], epos[2]),
+                    "blockPos": (ebpos[0], ebpos[1], ebpos[2]),
+                    "nbt": ent.value["nbt"],
+                })
+        return sb
 
     def export_compact_json(self) -> dict[str, Any]:
         """Export lightweight palette+voxel structure for offline HTML 3D/slice preview."""
