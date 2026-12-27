@@ -756,7 +756,11 @@ def build_undercroft_grand_hall() -> StructureBuilder:
                 for hy in (1, 2, 3):
                     sb.set_block(sx_s, y_step + hy, sz_s, "minecraft:air")
 
-    # 7. Ribbed Decaying Wood & Mossy Dome (Y=23..37) with Ruined Oculus & Hanging Root Chandelier!
+    # 7. Wooden Perimeter Roof Collar (Y=22) sealing outer octagon wall to dome base + Ribbed Decaying Dome (Y=23..37)!
+    for dx in range(-15, 16):
+        for dz in range(-15, 16):
+            if _is_shell_oct(dx, dz) and _oct_dist(dx, dz) >= 13.0:
+                sb.set_block(GCX + dx, 22, GCZ + dz, "minecraft:mangrove_planks" if (dx + dz) % 2 == 0 else "minecraft:jungle_planks")
     for y in range(23, 38):
         # Smooth octagonal dome radius tapering from 14 at Y=23 -> 2 at Y=37
         t = (y - 23) / 14.0

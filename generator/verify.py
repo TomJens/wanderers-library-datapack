@@ -609,10 +609,23 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
             if (bx <= 11 or bx >= 35) and (bz <= 11 or bz >= 35):
                 errors.append(f"{sb_name} intrudes into 12x12 courtyard corner at {(bx, by, bz)}: {bname}")
 
-    # Verify Librarians' Outpost Grand Hall variant (35x39x35, 8 sockets) & 5 Functional Rooms (22x13x22) + 4-way bridges!
+    # Verify Librarians' Outpost Grand Hall variant (35x39x35, 8 sockets, 100% sealed roof!) & 5 Functional Rooms (22x13x22) + 4-way bridges!
     oh = templates[f"{namespace}:hall/librarians_outpost"]
     if oh.size != (35, 39, 35) or len(oh.jigsaws) != 8:
         errors.append(f"hall/librarians_outpost invalid size/sockets: size={oh.size}, jigsaws={len(oh.jigsaws)}")
+    for dx in range(-14, 15):
+        for dz in range(-14, 15):
+            if abs(dx) <= 14 and abs(dz) <= 14 and (abs(dx) + abs(dz)) <= 21:
+                x, z = 17 + dx, 17 + dz
+                has_roof = any(oh.grid.get((x, y, z)) not in (None, "minecraft:air") for y in range(22, 39))
+                if not has_roof:
+                    errors.append(f"hall/librarians_outpost missing roof/dome overhead at {(x, z)}!")
+
+    # Verify ZERO unformatted Python placeholders (e.g. `{NAMESPACE}`) in ANY .mcfunction!
+    for fn_file in sorted((data_root / "functions").rglob("*.mcfunction")):
+        ftxt = fn_file.read_text(encoding="utf-8")
+        if "{NAMESPACE}" in ftxt:
+            errors.append(f"{fn_file.relative_to(data_root).as_posix()} contains unformatted literal `{{NAMESPACE}}`!")
     for rname in (
         "courtyards/room_single_office",
         "courtyards/room_quad_office",

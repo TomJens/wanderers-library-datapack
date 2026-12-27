@@ -235,7 +235,25 @@ def build_librarians_outpost() -> StructureBuilder:
             sb.set_block(dx_d, 13, dz_d, "minecraft:dark_oak_planks")
             sb.set_block(dx_d, 14, dz_d, "minecraft:yellow_candle", {"candles": "2", "lit": "true", "waterlogged": "false"})
 
-    # 8. Clerestory Drum (Y=23..27) + Ribbed Oxidized-Copper & Brass Dome (Y=28..37) + Hanging Lantern Ring
+    # 8. Complete Outer Ring Ceiling (Y=22) & Oxidized Copper Mansard Roof (Y=23) bridging outer octagon -> drum!
+    for dx in range(-15, 16):
+        for dz in range(-15, 16):
+            if not _is_shell_oct(dx, dz):
+                continue
+            od = _oct_dist(dx, dz)
+            x, z = CX + dx, CZ + dz
+            if od >= 10.2:
+                # Y=22: Solid coffered ceiling & structural ring beam supporting the Clerestory Drum
+                is_beam = (abs(dx) <= 1 or abs(dz) <= 1 or abs(abs(dx) - abs(dz)) <= 1 or od <= 11.6 or not _is_inner_oct(dx, dz))
+                sb.set_block(x, 22, z, "minecraft:deepslate_bricks" if is_beam else "minecraft:dark_oak_planks")
+            if od > 11.6:
+                # Y=23: Stepped oxidized/weathered copper exterior mansard roof
+                if od >= 14.6:
+                    sb.set_block(x, 23, z, "minecraft:waxed_oxidized_cut_copper_slab", {"type": "bottom", "waterlogged": "false"})
+                else:
+                    sb.set_block(x, 23, z, "minecraft:waxed_weathered_cut_copper" if (dx + dz) % 3 == 0 else "minecraft:waxed_oxidized_cut_copper")
+
+    # 9. Clerestory Drum (Y=23..27) + Ribbed Oxidized-Copper & Brass Dome (Y=28..38) + Sealed Cupola Skylight!
     for y in range(23, 28):
         for dx in range(-12, 13):
             for dz in range(-12, 13):
@@ -250,7 +268,7 @@ def build_librarians_outpost() -> StructureBuilder:
     for y in range(28, 38):
         t = (y - 28) / 9.5
         r_outer = max(2.2, 11.6 * math.cos(t * math.pi * 0.48))
-        r_inner = max(0.0, r_outer - 1.35)
+        r_inner = max(0.0, r_outer - 1.8)
         for dx in range(-12, 13):
             for dz in range(-12, 13):
                 od = _oct_dist(dx, dz)
@@ -260,6 +278,14 @@ def build_librarians_outpost() -> StructureBuilder:
                         sb.set_block(CX + dx, y, CZ + dz, "minecraft:gold_block" if y in (31, 35) else "minecraft:deepslate_bricks")
                     else:
                         sb.set_block(CX + dx, y, CZ + dz, "minecraft:waxed_oxidized_cut_copper" if (dx + dz + y) % 2 == 0 else "minecraft:waxed_weathered_cut_copper")
+
+    # Seal cupola oculus & top lantern finial (Y=37..38) so zero sky gaps remain
+    for dx in range(-2, 3):
+        for dz in range(-2, 3):
+            if abs(dx) + abs(dz) <= 3:
+                sb.set_block(CX + dx, 37, CZ + dz, "minecraft:gold_block" if (dx == 0 and dz == 0) else "minecraft:yellow_stained_glass")
+                if abs(dx) + abs(dz) <= 1:
+                    sb.set_block(CX + dx, 38, CZ + dz, "minecraft:gold_block" if (dx == 0 and dz == 0) else "minecraft:waxed_oxidized_cut_copper_slab", None if (dx == 0 and dz == 0) else {"type": "bottom", "waterlogged": "false"})
 
     # Central Brass-and-Copper Admin Chandelier hanging over the Circulation Desk
     for y in range(20, 36):
