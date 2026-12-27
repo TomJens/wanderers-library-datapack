@@ -1,0 +1,845 @@
+"""Wanderers' Library MC 1.20.1 Book Config (`overrides/books.json`),
+SCP CN Corpus Importer (`books/wanderers_txt/`), Pixel-Width Paginator,
+70-Page Auto-Splitter, Fixed/Random Lectern Injector & Vanilla Loot Table Compiler.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from .nbt import Compound, List, String, TAG_STRING
+from .structure import BlockEntry, make_written_book_nbt
+
+if TYPE_CHECKING:
+    from .structure import StructureBuilder
+
+NAMESPACE = "wanderers_library"
+ROOT_DIR = Path(__file__).resolve().parent.parent
+BOOKS_JSON_PATH = ROOT_DIR / "overrides" / "books.json"
+CORPUS_TXT_DIR = ROOT_DIR / "books" / "wanderers_txt"
+NORMAL_CHEST_JSON_PATH = ROOT_DIR / "overrides" / "loot_tables" / "chests" / "normal_chest.json"
+
+MAX_PAGES_PER_VOLUME = 70
+SHARD_SIZE = 100
+MC_PAGE_MAX_PX = 110
+MC_PAGE_MAX_LINES = 14
+MC_TITLE_MAX_UTF16 = 32
+
+FALLBACK_LECTERN_TITLE = "无尽书库·待显卷轴"
+FALLBACK_LECTERN_AUTHOR = "图书馆司书"
+FALLBACK_LECTERN_PAGES = [
+    "卷轴正文正在从被放逐者之图书馆中显现……\n\n（若通过结构方块手动摆放此建筑，稍候片刻或由数据包激活后将自动注入随机馆藏。）"
+]
+
+DEFAULT_SHORT_BOOKS: list[dict[str, Any]] = [
+    {
+        "id": "anonymous_borrower_card",
+        "title": "无名旅人借书卡",
+        "author": "前台司书",
+        "pages": [
+            "持卡人：已涂抹\n\n逾期未还书目：《虚空拓扑学导论》第三卷。\n备注：若在旧馆发现此人踪迹，请通知值班岗哨。"
+        ],
+    },
+    {
+        "id": "way_tide_observation",
+        "title": "门径潮汐观测残页",
+        "author": "星象司书",
+        "pages": [
+            "以海洋之心叩响雕纹书架之门，琥珀色门径便会回应潮汐。\n\n切记：归途只留于门径总枢中唯一燃起橙光的那一扇。"
+        ],
+    },
+    {
+        "id": "tea_room_recipe_memo",
+        "title": "司书茶室配方备忘",
+        "author": "茶室掌柜",
+        "pages": [
+            "发光浆果两枚、杜鹃花瓣少许，配虚空露水慢煮。\n\n注：严禁将茶杯带入禁书区铁栅以内。"
+        ],
+    },
+]
+
+_FORBIDDEN_WIN_CHARS = re.compile(r'[\\/:*?"<>|]')
+_SPACE_RUNS = re.compile(r"[ \t]+")
+
+
+def utf16_len(text: str) -> int:
+    """Return Java String.length() (UTF-16 code unit count)."""
+    return len(text.encode("utf-16-le")) // 2
+
+
+def truncate_mc_title(base: str, suffix: str = "", limit: int = MC_TITLE_MAX_UTF16) -> str:
+    """Enforce MC 1.20.1 WrittenBookItem 32 UTF-16 code-unit `title` cap."""
+    candidate = f"{base}{suffix}"
+    if utf16_len(candidate) <= limit:
+        return candidate
+    budget = limit - utf16_len(suffix) - 1  # reserve 1 unit for ellipsis "…"
+    if budget <= 0:
+        # Extreme fallback if suffix itself were huge
+        acc: list[str] = []
+        used = 0
+        for ch in candidate:
+            u = utf16_len(ch)
+            if used + u > limit:
+                break
+            acc.append(ch)
+            used += u
+        return "".join(acc)
+
+    trimmed: list[str] = []
+    used = 0
+    for ch in base:
+        u = utf16_len(ch)
+        if used + u > budget:
+            break
+        trimmed.append(ch)
+        used += u
+    return f"{''.join(trimmed)}…{suffix}"
+
+
+def _char_px(ch: str) -> int:
+    """Conservative Mojang 1.20.1 font glyph width in GUI pixels (book line max = 114 px)."""
+    code = ord(ch)
+    if code > 0x7E:
+        return 9
+    if ch == " ":
+        return 4
+    if ch in "!.,:;i|'":
+        return 3
+    if ch in 'ltI[]"':
+        return 4
+    if ch in "fk(){}<>*":
+        return 5
+    if ch in "~@":
+        return 7
+    return 6
+
+
+def _measure_px(text: str) -> int:
+    """Measure rendered pixel width ignoring `§x` formatting codes."""
+    total = 0
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "§" and i + 1 < n:
+            i += 2
+            continue
+        total += _char_px(ch)
+        i += 1
+    return total
+
+
+def _wrap_line(raw_line: str, max_px: int = MC_PAGE_MAX_PX) -> list[str]:
+    """Wrap one logical paragraph into physical MC 1.20.1 book lines (<= max_px each)."""
+    line = raw_line.replace("\t", "  ").rstrip()
+    if not line.strip():
+        return [""]
+
+    out: list[str] = []
+    buf: list[str] = []
+    px = 0
+    last_space_buf_idx = -1
+    i = 0
+    n = len(line)
+
+    while i < n:
+        ch = line[i]
+        if ch == "§" and i + 1 < n:
+            buf.append(line[i : i + 2])
+            i += 2
+            continue
+        w = _char_px(ch)
+        if px + w > max_px and buf:
+            # Prefer wrapping cleanly at an ASCII space inside the current line so English words don't split
+            if last_space_buf_idx >= 0 and ch != " ":
+                tail_start = last_space_buf_idx + 1
+                head = "".join(buf[:last_space_buf_idx]).rstrip()
+                tail = buf[tail_start:]
+                tail_str = "".join(tail).lstrip()
+                tail_px = _measure_px(tail_str)
+                # Only wrap at space if the remainder can still grow cleanly
+                if head and tail_px + w <= max_px:
+                    out.append(head)
+                    buf = list(tail_str)
+                    px = tail_px
+                    last_space_buf_idx = -1
+                    buf.append(ch)
+                    px += w
+                    i += 1
+                    continue
+
+            flushed = "".join(buf).rstrip()
+            if flushed:
+                out.append(flushed)
+            elif buf:
+                out.append("".join(buf))
+            buf = []
+            px = 0
+            last_space_buf_idx = -1
+            if ch == " ":
+                i += 1
+                continue
+
+        if ch == " ":
+            last_space_buf_idx = len(buf)
+        buf.append(ch)
+        px += w
+        i += 1
+
+    if buf:
+        flushed = "".join(buf).rstrip()
+        if flushed:
+            out.append(flushed)
+    return out if out else [""]
+
+
+def _text_to_physical_lines(text: str) -> list[str]:
+    """Normalize text and wrap every paragraph into visual book lines, collapsing multiple blank lines."""
+    clean = text.replace("\r\n", "\n").replace("\r", "\n").replace("\ufeff", "").replace("\u200b", "")
+    lines_out: list[str] = []
+    prev_blank = False
+    for para in clean.split("\n"):
+        if not para.strip():
+            if lines_out and not prev_blank:
+                lines_out.append("")
+                prev_blank = True
+            continue
+        prev_blank = False
+        for wrapped in _wrap_line(para):
+            lines_out.append(wrapped)
+    while lines_out and not lines_out[-1]:
+        lines_out.pop()
+    return lines_out
+
+
+def _pack_lines_into_pages(lines: list[str], max_lines: int = MC_PAGE_MAX_LINES) -> list[str]:
+    """Pack wrapped physical lines into MC book pages (`<= max_lines` per page, no leading blanks)."""
+    pages: list[str] = []
+    cur: list[str] = []
+    for ln in lines:
+        if not cur and not ln:
+            continue
+        cur.append(ln)
+        if len(cur) >= max_lines:
+            while cur and not cur[-1]:
+                cur.pop()
+            if cur:
+                pages.append("\n".join(cur))
+            cur = []
+    while cur and not cur[-1]:
+        cur.pop()
+    if cur:
+        pages.append("\n".join(cur))
+    return pages or [" "]
+
+
+def paginate_pages(text: str) -> list[str]:
+    """Paginate arbitrary UTF-8 prose into MC 1.20.1 page strings."""
+    return _pack_lines_into_pages(_text_to_physical_lines(text))
+
+
+def _chunk_body_lines_into_volumes(
+    body_lines: list[str],
+    header_builder: Any,
+    max_pages: int = MAX_PAGES_PER_VOLUME,
+) -> list[tuple[list[str], list[str]]]:
+    """Split physical `body_lines` across volumes so `(header_lines + chunk_body)` fits in `<= max_pages`."""
+    volumes: list[tuple[list[str], list[str]]] = []
+    idx = 0
+    total_len = len(body_lines)
+    vol_num = 1
+
+    while idx < total_len or not volumes:
+        while idx < total_len and not body_lines[idx]:
+            idx += 1
+        header_lines = header_builder(vol_num)
+        max_body_lines = max(MC_PAGE_MAX_LINES, max_pages * MC_PAGE_MAX_LINES - len(header_lines))
+        end_idx = min(total_len, idx + max_body_lines)
+
+        # Prefer splitting on a nearby blank line in the final ~1.5 pages for cleaner chapter breaks
+        if end_idx < total_len:
+            search_floor = max(idx + max_body_lines - 21, idx + 1)
+            for probe in range(end_idx, search_floor - 1, -1):
+                if probe < total_len and not body_lines[probe]:
+                    end_idx = probe
+                    break
+
+        chunk = list(body_lines[idx:end_idx])
+        while chunk and not chunk[-1]:
+            chunk.pop()
+        if not chunk and idx < total_len:
+            chunk = list(body_lines[idx : min(total_len, idx + max_body_lines)])
+            end_idx = min(total_len, idx + max_body_lines)
+
+        volumes.append((header_lines, chunk))
+        idx = end_idx
+        vol_num += 1
+        if idx >= total_len:
+            break
+
+    return volumes
+
+
+def split_work_into_volumes(
+    full_title: str,
+    author: str,
+    slug: str,
+    raw_text: str,
+    max_pages: int = MAX_PAGES_PER_VOLUME,
+) -> list[dict[str, Any]]:
+    """Format one SCP Wanderers' Library work into 1+ MC 1.20.1 volumes (strictly `<= max_pages` each)."""
+    raw_clean = raw_text.replace("\r\n", "\n").replace("\r", "\n").replace("\ufeff", "").replace("\u200b", "")
+    raw_lines = raw_clean.split("\n")
+
+    # Strip redundant leading title line if it matches `full_title` (we render a rich title block on Page 1)
+    first_nonempty_idx = -1
+    first_nonempty_text = ""
+    for i, ln in enumerate(raw_lines):
+        if ln.strip():
+            first_nonempty_idx = i
+            first_nonempty_text = ln.strip()
+            break
+
+    norm_first = _SPACE_RUNS.sub(" ", _FORBIDDEN_WIN_CHARS.sub("_", first_nonempty_text))
+    norm_title = _SPACE_RUNS.sub(" ", _FORBIDDEN_WIN_CHARS.sub("_", full_title.strip()))
+    if first_nonempty_idx >= 0 and (first_nonempty_text == full_title.strip() or norm_first == norm_title):
+        body_raw = "\n".join(raw_lines[first_nonempty_idx + 1 :])
+    else:
+        body_raw = raw_clean
+
+    body_lines = _text_to_physical_lines(body_raw)
+    if not body_lines:
+        body_lines = [full_title]
+
+    single_header = _text_to_physical_lines(f"《{full_title}》\n作者：{author}") + [""]
+    single_pages = _pack_lines_into_pages(single_header + body_lines)
+    if len(single_pages) <= max_pages:
+        return [{
+            "id": slug,
+            "slug": slug,
+            "full_title": full_title,
+            "title": truncate_mc_title(full_title),
+            "author": author,
+            "volume": 1,
+            "total_volumes": 1,
+            "pages": single_pages,
+        }]
+
+    # Multi-volume split: converge exact `total_volumes` so Page 1 shows `(第 i/N 卷)` accurately!
+    est_n = max(2, (len(single_pages) + max_pages - 2) // (max_pages - 1))
+    resolved_vols: list[tuple[list[str], list[str]]] = []
+    for _ in range(10):
+        def _hdr(v_num: int, n_tot: int = est_n) -> list[str]:
+            return _text_to_physical_lines(f"《{full_title}》\n（第 {v_num}/{n_tot} 卷）\n作者：{author}") + [""]
+
+        resolved_vols = _chunk_body_lines_into_volumes(body_lines, _hdr, max_pages=max_pages)
+        # Verify every produced volume truly fits within max_pages after packing!
+        actual_n = len(resolved_vols)
+        if actual_n == est_n:
+            all_ok = all(len(_pack_lines_into_pages(h + b)) <= max_pages for h, b in resolved_vols)
+            if all_ok:
+                break
+        est_n = max(actual_n, est_n + 1)
+
+    total_vols = len(resolved_vols)
+    out: list[dict[str, Any]] = []
+    for v_idx, (hdr_lines, chunk_lines) in enumerate(resolved_vols, start=1):
+        final_hdr = _text_to_physical_lines(f"《{full_title}》\n（第 {v_idx}/{total_vols} 卷）\n作者：{author}") + [""]
+        pages = _pack_lines_into_pages(final_hdr + chunk_lines)
+        if len(pages) > max_pages:
+            # Hard safety cap if multi-digit total_vols expanded header by 1 wrapped line
+            pages = pages[:max_pages]
+        suffix = ("（上）" if v_idx == 1 else "（下）") if total_vols == 2 else f"（卷{v_idx}）"
+        out.append({
+            "id": f"{slug}_v{v_idx}",
+            "slug": slug,
+            "full_title": full_title,
+            "title": truncate_mc_title(full_title, suffix),
+            "author": author,
+            "volume": v_idx,
+            "total_volumes": total_vols,
+            "pages": pages,
+        })
+    return out
+
+
+def parse_corpus_filename_and_text(txt_path: Path) -> tuple[str, str, str, str]:
+    """Parse `<title>_<author>_<slug>.txt` safely even when title or author contains `_` or sanitized chars.
+
+    Returns `(full_title, author, slug, raw_text)`.
+    """
+    raw_text = txt_path.read_text(encoding="utf-8")
+    first_nonempty = ""
+    for ln in raw_text.splitlines():
+        if ln.strip():
+            first_nonempty = ln.strip()
+            break
+
+    stem = txt_path.stem
+    head, slug = stem.rsplit("_", 1)
+    san_first = _FORBIDDEN_WIN_CHARS.sub("_", first_nonempty)
+    san_first_norm = _SPACE_RUNS.sub(" ", san_first.strip())
+    head_norm = _SPACE_RUNS.sub(" ", head)
+
+    if san_first and head.startswith(san_first + "_"):
+        full_title = first_nonempty
+        raw_author = head[len(san_first) + 1 :]
+    elif san_first_norm and head_norm.startswith(san_first_norm + "_"):
+        full_title = _SPACE_RUNS.sub(" ", first_nonempty)
+        raw_author = head_norm[len(san_first_norm) + 1 :]
+    elif "_" in head:
+        full_title, raw_author = head.split("_", 1)
+    else:
+        full_title, raw_author = head, "佚名"
+
+    author = raw_author.replace("／", "/").strip() or "佚名"
+    full_title = full_title.strip() or slug
+    return full_title, author, slug, raw_text
+
+
+def import_wanderers_corpus(
+    txt_dir: Path = CORPUS_TXT_DIR,
+    max_pages: int = MAX_PAGES_PER_VOLUME,
+) -> tuple[int, list[dict[str, Any]]]:
+    """Import and paginate all `.txt` files from `books/wanderers_txt/`."""
+    if not txt_dir.exists():
+        raise FileNotFoundError(f"Corpus directory not found: {txt_dir}")
+    txt_files = sorted(txt_dir.glob("*.txt"))
+    volumes: list[dict[str, Any]] = []
+    seen_ids: dict[str, int] = {}
+
+    for txt_path in txt_files:
+        full_title, author, slug, raw_text = parse_corpus_filename_and_text(txt_path)
+        for vol in split_work_into_volumes(full_title, author, slug, raw_text, max_pages=max_pages):
+            vid = vol["id"]
+            if vid in seen_ids:
+                seen_ids[vid] += 1
+                vol["id"] = f"{vid}_{seen_ids[vid]}"
+            else:
+                seen_ids[vid] = 1
+            volumes.append(vol)
+
+    return len(txt_files), volumes
+
+
+def _extract_short_books_from_normal_chest() -> list[dict[str, Any]]:
+    """Fallback bootstrap: read legacy inline written_books from `normal_chest.json` if still present."""
+    if not NORMAL_CHEST_JSON_PATH.exists():
+        return list(DEFAULT_SHORT_BOOKS)
+    try:
+        data = json.loads(NORMAL_CHEST_JSON_PATH.read_text(encoding="utf-8"))
+        out: list[dict[str, Any]] = []
+        for idx, pool in enumerate(data.get("pools", [])):
+            for entry in pool.get("entries", []):
+                if entry.get("name") == "minecraft:written_book":
+                    for fn in entry.get("functions", []):
+                        tag_str = fn.get("tag", "")
+                        # Only present before chest migration; parse simple literal fields
+                        m_title = re.search(r'title:"([^"]+)"', tag_str)
+                        m_author = re.search(r'author:"([^"]+)"', tag_str)
+                        if m_title and m_author:
+                            # Use matching entry from DEFAULT_SHORT_BOOKS if title matches
+                            for df in DEFAULT_SHORT_BOOKS:
+                                if df["title"] == m_title.group(1):
+                                    out.append(dict(df))
+                                    break
+        return out if out else list(DEFAULT_SHORT_BOOKS)
+    except Exception:
+        return list(DEFAULT_SHORT_BOOKS)
+
+
+def _extract_book_fields(book_tag: Any) -> tuple[str, str, list[str]]:
+    """Decode `(title, author, pages_text)` from a 1.20.1 `Book` NBT CompoundTag."""
+    bval = book_tag.value
+    tval = bval["tag"].value
+    title = str(tval["title"].value)
+    author = str(tval["author"].value)
+    pages_out: list[str] = []
+    pages_list = tval["pages"].value[1]
+    for pt in pages_list:
+        raw_page = str(pt.value)
+        try:
+            comp = json.loads(raw_page)
+            pages_out.append(comp.get("text", "") if isinstance(comp, dict) else str(comp))
+        except json.JSONDecodeError:
+            pages_out.append(raw_page)
+    return title, author, pages_out
+
+
+_FIXED_ID_HINTS: dict[tuple[str, str], str] = {
+    ("被放逐者之图书馆入馆须知", "档案馆长"): "grand_hall_welcome",
+    ("被放逐者之图书馆入馆须知", "前台司书"): "reception_visitor_guide",
+    ("中央穹顶大厅空间札记", "测绘司书"): "grand_hall_architecture",
+    ("门径通行手记", "行者留书"): "grand_hall_way_notes",
+    ("旅人茶室留言簿", "无名访客"): "grand_hall_guestbook",
+    ("馆员借还书登记簿", "值班总管司书"): "outpost_circulation_register",
+    ("临时拘留与惩罚登记卡", "馆员巡逻队"): "outpost_detention_card",
+    ("万界星图与门径航志", "星象司书"): "orrery_star_charts",
+    ("今夜沙龙讲稿：虚空书海的边界", "特邀讲者"): "salon_evening_lecture",
+    ("倒悬书库重力警示", "维度测绘官"): "escher_gravity_warning",
+    ("古籍修复与魔墨配方", "装订匠人"): "scriptorium_bindery_recipes",
+    ("吊桥深渊观察志", "星图绘师"): "bridge_chasm_observation",
+    ("螺旋塔高台手记", "高架司书"): "spiral_tower_notes",
+    ("阅读中庭座位与借阅簿", "中庭司书"): "reading_atrium_register",
+    ("多元宇宙几何公开课讲义", "客座讲师"): "lecture_hall_handout",
+    ("馆员个人研究笔记", "驻馆学者"): "single_office_research_notes",
+    ("竹亭观星记", "放逐司书"): "bamboo_pavilion_stargazing",
+    ("无尽书廊路标", "巡廊司书"): "corridor_tjunction_signpost",
+    ("门径走廊登记册", "司门官"): "portal_hall_registry",
+    ("馆藏索引残页", "书架管理员"): "bookshelf_cap_index",
+    ("秘阁拾阶录", "司书手记"): "maze_sanctuary_steps",
+    ("禁书区警戒通告", "司书议会"): "restricted_entry_warning",
+    ("违禁旅客收押名录", "禁书区典狱长"): "restricted_prison_roster",
+    ("禁书区巡夜值守表", "守卫队长"): "restricted_guard_roster",
+    ("封印机关维护手册", "机关司书"): "restricted_mechanism_manual",
+    ("禁锢器械入库清单", "库房司书"): "restricted_chains_inventory",
+    ("被遗忘的旧馆志", "迷途司书"): "undercroft_grand_hall_chronicle",
+    ("旧馆封存纪要", "初代守馆人"): "undercroft_vault_record",
+}
+
+
+def _bootstrap_fixed_books(structures: dict[str, "StructureBuilder"]) -> dict[str, dict[str, Any]]:
+    """Collect every existing filled lectern book from built structures + overrides in deterministic order."""
+    seen: dict[tuple[str, str], dict[str, Any]] = {}
+    for rel_key in sorted(structures.keys()):
+        sb = structures[rel_key]
+        for entry in sb._blocks.values():
+            if entry.name != "minecraft:lectern" or entry.nbt is None:
+                continue
+            nval = getattr(entry.nbt, "value", None)
+            if not isinstance(nval, dict) or "Book" not in nval:
+                continue
+            title, author, pages = _extract_book_fields(nval["Book"])
+            pair = (title, author)
+            if pair not in seen:
+                seen[pair] = {
+                    "match_title": title,
+                    "match_author": author,
+                    "title": title,
+                    "author": author,
+                    "pages": pages,
+                }
+
+    out: dict[str, dict[str, Any]] = {}
+    used_ids: set[str] = set()
+    seq = 1
+    for pair, item in seen.items():
+        bid = _FIXED_ID_HINTS.get(pair)
+        if not bid:
+            bid = f"fixed_lectern_{seq:02d}"
+            seq += 1
+        while bid in used_ids:
+            seq += 1
+            bid = f"{bid}_{seq}"
+        used_ids.add(bid)
+        out[bid] = item
+    return out
+
+
+def write_books_json(config: dict[str, Any], path: Path = BOOKS_JSON_PATH) -> None:
+    """Write `overrides/books.json` cleanly: indented settings/fixed/short_books + compact 1-line corpus entries."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    header_dict = {
+        "settings": config["settings"],
+        "fixed": config["fixed"],
+        "short_books": config["short_books"],
+    }
+    pretty_top = json.dumps(header_dict, indent=2, ensure_ascii=False)
+    # Remove trailing `\n}` and splice `"corpus": [...]` cleanly
+    top_body = pretty_top[:-2]
+    corpus: list[dict[str, Any]] = config.get("corpus", [])
+    lines: list[str] = [top_body + ",", '  "corpus": [']
+    last_idx = len(corpus) - 1
+    for idx, vol in enumerate(corpus):
+        comma = "," if idx < last_idx else ""
+        lines.append("    " + json.dumps(vol, separators=(",", ":"), ensure_ascii=False) + comma)
+    lines.append("  ]")
+    lines.append("}")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def ensure_books_config(
+    structures: dict[str, "StructureBuilder"],
+    *,
+    rebuild_corpus: bool = False,
+    path: Path = BOOKS_JSON_PATH,
+) -> dict[str, Any]:
+    """Load `overrides/books.json`, bootstrapping or rebuilding the 2,102-work corpus when needed."""
+    existing: dict[str, Any] | None = None
+    if path.exists():
+        existing = json.loads(path.read_text(encoding="utf-8"))
+
+    need_write = False
+    if existing is None:
+        settings = {
+            "max_pages_per_volume": MAX_PAGES_PER_VOLUME,
+            "corpus_source_dir": "books/wanderers_txt",
+            "chest_short_weight": 25,
+            "chest_corpus_weight": 75,
+        }
+        fixed = _bootstrap_fixed_books(structures)
+        short_books = _extract_short_books_from_normal_chest()
+        need_write = True
+    else:
+        settings = dict(existing.get("settings", {}))
+        settings.setdefault("max_pages_per_volume", MAX_PAGES_PER_VOLUME)
+        settings.setdefault("corpus_source_dir", "books/wanderers_txt")
+        settings.setdefault("chest_short_weight", 25)
+        settings.setdefault("chest_corpus_weight", 75)
+        fixed = dict(existing.get("fixed", {}))
+        short_books = list(existing.get("short_books", _extract_short_books_from_normal_chest()))
+        # Backfill any newly added fixed lecterns in future code modules without disturbing existing entries
+        existing_pairs = {
+            (v.get("match_title", v.get("title")), v.get("match_author", v.get("author")))
+            for v in fixed.values()
+        }
+        for bid, item in _bootstrap_fixed_books(structures).items():
+            pair = (item["match_title"], item["match_author"])
+            if pair not in existing_pairs:
+                new_id = bid
+                suffix = 1
+                while new_id in fixed:
+                    suffix += 1
+                    new_id = f"{bid}_{suffix}"
+                fixed[new_id] = item
+                existing_pairs.add(pair)
+                need_write = True
+
+    max_pages = int(settings.get("max_pages_per_volume", MAX_PAGES_PER_VOLUME))
+    if rebuild_corpus or existing is None or not existing.get("corpus"):
+        source_count, corpus = import_wanderers_corpus(
+            ROOT_DIR / str(settings.get("corpus_source_dir", "books/wanderers_txt")),
+            max_pages=max_pages,
+        )
+        settings["corpus_source_count"] = source_count
+        settings["corpus_volume_count"] = len(corpus)
+        need_write = True
+    else:
+        corpus = list(existing["corpus"])
+
+    config = {
+        "settings": settings,
+        "fixed": fixed,
+        "short_books": short_books,
+        "corpus": corpus,
+    }
+    if need_write:
+        write_books_json(config, path)
+    return config
+
+
+def _snbt_quote(text: str) -> str:
+    """Quote a Python str cleanly as a Java 1.20.1 SNBT double-quoted string."""
+    out: list[str] = ['"']
+    for ch in text:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ord(ch) < 0x20:
+            continue
+        else:
+            out.append(ch)
+    out.append('"')
+    return "".join(out)
+
+
+def build_written_book_snbt(title: str, author: str, pages: list[str]) -> str:
+    """Build exact MC 1.20.1 Item `tag` SNBT string for `minecraft:set_nbt` in loot tables."""
+    safe_title = truncate_mc_title(title)
+    page_items = [
+        _snbt_quote(json.dumps({"text": p}, separators=(",", ":"), ensure_ascii=False))
+        for p in (pages or [" "])
+    ]
+    return (
+        f"{{title:{_snbt_quote(safe_title)},"
+        f"author:{_snbt_quote(author)},"
+        f"resolved:1b,"
+        f"pages:[{','.join(page_items)}]}}"
+    )
+
+
+def _book_entry_json(book: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "type": "minecraft:item",
+        "name": "minecraft:written_book",
+        "weight": int(book.get("weight", 1)),
+        "functions": [
+            {
+                "function": "minecraft:set_nbt",
+                "tag": build_written_book_snbt(book["title"], book["author"], book["pages"]),
+            }
+        ],
+    }
+
+
+def export_book_loot_tables(loot_books_dir: Path, config: dict[str, Any]) -> dict[str, Any]:
+    """Compile `overrides/books.json` into pure vanilla 1.20.1 sharded loot tables."""
+    loot_books_dir.mkdir(parents=True, exist_ok=True)
+    corpus: list[dict[str, Any]] = config.get("corpus", [])
+    short_books: list[dict[str, Any]] = config.get("short_books", [])
+    settings = config.get("settings", {})
+    short_weight = int(settings.get("chest_short_weight", 25))
+    corpus_weight = int(settings.get("chest_corpus_weight", 75))
+
+    shard_refs: list[dict[str, Any]] = []
+    for shard_idx, start in enumerate(range(0, len(corpus), SHARD_SIZE)):
+        chunk = corpus[start : start + SHARD_SIZE]
+        shard_name = f"wanderers_shard_{shard_idx:02d}"
+        shard_data = {
+            "pools": [
+                {
+                    "rolls": 1,
+                    "entries": [_book_entry_json(vol) for vol in chunk],
+                }
+            ]
+        }
+        (loot_books_dir / f"{shard_name}.json").write_text(
+            json.dumps(shard_data, separators=(",", ":"), ensure_ascii=False),
+            encoding="utf-8",
+        )
+        shard_refs.append({
+            "type": "minecraft:loot_table",
+            "name": f"{NAMESPACE}:books/{shard_name}",
+            "weight": len(chunk),
+        })
+
+    # Uniform selector across all shards (weight proportional to shard entry count = exact uniform per volume!)
+    (loot_books_dir / "wanderers_all.json").write_text(
+        json.dumps({"pools": [{"rolls": 1, "entries": shard_refs}]}, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    # Short books table (hand-authored atmospheric lore notes)
+    short_data = {
+        "pools": [
+            {
+                "rolls": 1,
+                "entries": [_book_entry_json(sb) for sb in short_books],
+            }
+        ]
+    }
+    (loot_books_dir / "short_books.json").write_text(
+        json.dumps(short_data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    # Treasure chest book mix: 25% short lore books / 75% Wanderers' Library 2,102-work corpus
+    mix_data = {
+        "pools": [
+            {
+                "rolls": 1,
+                "entries": [
+                    {
+                        "type": "minecraft:loot_table",
+                        "name": f"{NAMESPACE}:books/short_books",
+                        "weight": short_weight,
+                    },
+                    {
+                        "type": "minecraft:loot_table",
+                        "name": f"{NAMESPACE}:books/wanderers_all",
+                        "weight": corpus_weight,
+                    },
+                ],
+            }
+        ]
+    }
+    (loot_books_dir / "chest_book_mix.json").write_text(
+        json.dumps(mix_data, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+
+    return {
+        "shard_count": len(shard_refs),
+        "corpus_volume_count": len(corpus),
+        "short_book_count": len(short_books),
+    }
+
+
+def _has_book_slot_marker(sb: "StructureBuilder", pos: tuple[int, int, int]) -> bool:
+    for ent in sb.entities:
+        if tuple(ent.get("blockPos", ())) != pos:
+            continue
+        tags_list = ent["nbt"].value.get("Tags")
+        if tags_list is not None and any(t.value == "wl_book_slot" for t in tags_list.value[1]):
+            return True
+    return False
+
+
+def apply_books_to_structures(
+    structures: dict[str, "StructureBuilder"],
+    config: dict[str, Any],
+) -> dict[str, int]:
+    """Bind fixed books from `books.json` and tag empty-book lecterns with `wl_book_slot` markers."""
+    fixed_lookup: dict[tuple[str, str], dict[str, Any]] = {}
+    for item in config.get("fixed", {}).values():
+        key = (
+            str(item.get("match_title", item["title"])),
+            str(item.get("match_author", item["author"])),
+        )
+        fixed_lookup[key] = item
+
+    fixed_updated = 0
+    random_slots_tagged = 0
+
+    for sb in structures.values():
+        for pos, entry in list(sb._blocks.items()):
+            if entry.name != "minecraft:lectern":
+                continue
+            props = entry.props_dict()
+            nval = getattr(entry.nbt, "value", None) if entry.nbt is not None else None
+            has_existing_book = isinstance(nval, dict) and "Book" in nval
+
+            if has_existing_book:
+                orig_title, orig_author, _ = _extract_book_fields(nval["Book"])
+                cfg_item = fixed_lookup.get((orig_title, orig_author))
+                if cfg_item is not None:
+                    new_nbt = make_written_book_nbt(
+                        truncate_mc_title(str(cfg_item["title"])),
+                        str(cfg_item["author"]),
+                        [str(p) for p in cfg_item["pages"]],
+                    )
+                    sb._blocks[pos] = BlockEntry(
+                        entry.name,
+                        tuple(sorted(props.items())),
+                        new_nbt,
+                    )
+                    fixed_updated += 1
+            elif props.get("has_book") == "true":
+                fallback_nbt = make_written_book_nbt(
+                    FALLBACK_LECTERN_TITLE,
+                    FALLBACK_LECTERN_AUTHOR,
+                    list(FALLBACK_LECTERN_PAGES),
+                )
+                sb._blocks[pos] = BlockEntry(
+                    entry.name,
+                    tuple(sorted(props.items())),
+                    fallback_nbt,
+                )
+                if not _has_book_slot_marker(sb, pos):
+                    x, y, z = pos
+                    sb.add_entity(
+                        x + 0.5,
+                        y + 0.5,
+                        z + 0.5,
+                        pos,
+                        Compound({
+                            "id": String("minecraft:marker"),
+                            "Tags": List(TAG_STRING, [String("wl_book_slot")]),
+                        }),
+                    )
+                random_slots_tagged += 1
+
+    return {
+        "fixed_lecterns_bound": fixed_updated,
+        "random_lectern_slots": random_slots_tagged,
+    }

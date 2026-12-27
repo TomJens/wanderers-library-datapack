@@ -4,6 +4,12 @@ dist/
 preview/
 resourcepack/
 
+# Large local book corpus, raw ZIM mirror, reports & compiled book data
+books/*.zim
+books/wanderers_txt/
+books/wanderers_extract_report.*
+overrides/books.json
+
 # Python caches & environments
 __pycache__/
 *.py[cod]

@@ -27,7 +27,7 @@ from generator.resourcepack import export_resourcepack
 from generator.verify import render_ascii_views, verify_datapack
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_VERSION = "0.4.2"
+DEFAULT_VERSION = "0.4.5"
 
 
 def main() -> None:
@@ -47,6 +47,11 @@ def main() -> None:
         action="store_true",
         help="Also print ASCII floorplans & cross-section of grand_reading_room.",
     )
+    parser.add_argument(
+        "--rebuild-books",
+        action="store_true",
+        help="Re-import & re-paginate all `.txt` files from `books/wanderers_txt/` into `overrides/books.json` (preserving fixed & short_books edits).",
+    )
     args = parser.parse_args()
     version = args.version.strip()
 
@@ -61,7 +66,7 @@ def main() -> None:
     # Clean rolling latest directory before exporting so removed files don't linger
     if latest_dir.exists():
         shutil.rmtree(latest_dir)
-    structures = export_datapack(latest_dir, zip_path=latest_zip)
+    structures = export_datapack(latest_dir, zip_path=latest_zip, rebuild_books=args.rebuild_books)
 
     # Export rolling companion Resource Pack only when requested or missing (never versioned!)
     rp_updated = False

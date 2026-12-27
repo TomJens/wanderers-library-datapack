@@ -292,7 +292,7 @@ def build_ground_arch_bookshelf_cap() -> StructureBuilder:
         "馆藏索引残页",
         "书架管理员",
         [
-            "本龛封存自第三纪元整理记录。\n\n若需继续向深处延伸书廊，只需在模板池 connections/ground_arch 中加入走廊模块，本封端将自动退居为兜底封闭结构。",
+            "本龛封存自第三纪元整理记录。",
         ],
     ))
     sb.set_block(cx - 1, 3, 1, "minecraft:potted_fern")

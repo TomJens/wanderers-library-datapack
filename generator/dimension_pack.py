@@ -47,10 +47,16 @@ def _make_frame_check_lines(axis: str) -> list[str]:
     """Generate 1.20.1 commands verifying a 4x5 (2x3 interior) book-filled chiseled_bookshelf frame.
 
     Origin `~ ~ ~` is the lower-West (axis='x') or lower-North (axis='z') interior cell of the 2x3 opening.
+    Like a vanilla Nether Portal, the 4 corner blocks are purely optional (even if empty chiseled_bookshelf);
+    only the 10 mandatory edge shelves must be `chiseled_bookshelf` with >=1 book each!
+    Tracks `#wl_shape` (valid frame + clear interior + no existing portal) and `#wl_books` (all 10 shelves have >=1 book)
+    separately so we can give clear Actionbar feedback if a player forgets to put a book in one shelf.
     """
     lines = [
-        f"# Verify 2x3 interior chiseled_bookshelf frame along {axis.upper()}-axis (every shelf must hold >=1 book)",
-        "scoreboard players set #wl_ok wl_tmp 1",
+        f"# Verify 2x3 interior chiseled_bookshelf frame along {axis.upper()}-axis (10 mandatory edge shelves >=1 book)",
+        "scoreboard players set #wl_shape wl_tmp 1",
+        "scoreboard players set #wl_books wl_tmp 1",
+        "scoreboard players set #wl_ok wl_tmp 0",
     ]
     empty_shelf = _empty_shelf_pred()
 
@@ -61,23 +67,20 @@ def _make_frame_check_lines(axis: str) -> list[str]:
     mandatory = [(0, -1), (1, -1), (0, 3), (1, 3), (-1, 0), (-1, 1), (-1, 2), (2, 0), (2, 1), (2, 2)]
     for u, y in mandatory:
         c = coord(u, y)
-        lines.append(f"execute unless block {c} minecraft:chiseled_bookshelf run scoreboard players set #wl_ok wl_tmp 0")
-        lines.append(f"execute if block {c} {empty_shelf} run scoreboard players set #wl_ok wl_tmp 0")
-
-    # 4 corner blocks: optional like Nether Portal, BUT if present as chiseled_bookshelf must also hold >=1 book!
-    for u, y in ((-1, -1), (2, -1), (-1, 3), (2, 3)):
-        c = coord(u, y)
-        lines.append(f"execute if block {c} {empty_shelf} run scoreboard players set #wl_ok wl_tmp 0")
+        lines.append(f"execute unless block {c} minecraft:chiseled_bookshelf run scoreboard players set #wl_shape wl_tmp 0")
+        lines.append(f"execute if block {c} {empty_shelf} run scoreboard players set #wl_books wl_tmp 0")
 
     # 6 interior blocks must be air / light
     for u in (0, 1):
         for y in (0, 1, 2):
             c = coord(u, y)
-            lines.append(f"execute unless block {c} #{NAMESPACE}:portal_replaceable run scoreboard players set #wl_ok wl_tmp 0")
+            lines.append(f"execute unless block {c} #{NAMESPACE}:portal_replaceable run scoreboard players set #wl_shape wl_tmp 0")
 
     # Must not already have an active portal anchor here
     center = "~1.0 ~0.0 ~0.5" if axis == "x" else "~0.5 ~0.0 ~1.0"
-    lines.append(f"execute positioned {center} if entity @e[type=marker,tag=wl_portal_anchor,distance=..1.2] run scoreboard players set #wl_ok wl_tmp 0")
+    lines.append(f"execute positioned {center} if entity @e[type=marker,tag=wl_portal_anchor,distance=..1.2] run scoreboard players set #wl_shape wl_tmp 0")
+    lines.append("execute if score #wl_shape wl_tmp matches 1 if score #wl_books wl_tmp matches 1 run scoreboard players set #wl_ok wl_tmp 1")
+    lines.append("execute if score #wl_shape wl_tmp matches 1 if score #wl_books wl_tmp matches 0 run scoreboard players set #wl_missing_books wl_tmp 1")
     return lines
 
 
@@ -233,6 +236,53 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             ],
         },
     )
+    _write_json(
+        data_ns / "tags" / "blocks" / "gaze_passable.json",
+        {
+            "replace": False,
+            "values": [
+                "minecraft:air",
+                "minecraft:cave_air",
+                "minecraft:void_air",
+                "minecraft:light",
+                "#minecraft:wool_carpets",
+                "minecraft:moss_carpet",
+                "#minecraft:candles",
+                "#minecraft:climbable",
+                "#minecraft:flower_pots",
+                "#minecraft:banners",
+                "#minecraft:signs",
+                "#minecraft:flowers",
+                "#minecraft:buttons",
+                "#minecraft:pressure_plates",
+                "#minecraft:rails",
+                "minecraft:lantern",
+                "minecraft:soul_lantern",
+                "minecraft:chain",
+                "minecraft:torch",
+                "minecraft:wall_torch",
+                "minecraft:soul_torch",
+                "minecraft:soul_wall_torch",
+                "minecraft:redstone_torch",
+                "minecraft:redstone_wall_torch",
+                "minecraft:end_rod",
+                "minecraft:fern",
+                "minecraft:grass",
+                "minecraft:tall_grass",
+                "minecraft:large_fern",
+                "minecraft:hanging_roots",
+                "minecraft:glow_lichen",
+                "minecraft:spore_blossom",
+                "minecraft:mangrove_propagule",
+                "minecraft:water",
+                "minecraft:lever",
+                "minecraft:tripwire",
+                "minecraft:tripwire_hook",
+                "minecraft:redstone_wire",
+                "minecraft:cobweb",
+            ],
+        },
+    )
 
     # -------------------------------------------------------------------------
     # 4. Core Load & Tick Functions
@@ -295,8 +345,8 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "scoreboard players add @a wl_has_ret 0",
             "scoreboard players remove @a[scores={wl_p_grace=1..}] wl_p_grace 1",
             "",
-            "# 1. Detect Nether Star dropped inside a book-filled chiseled_bookshelf frame in Overworld",
-            f"execute in minecraft:overworld as @e[type=item,nbt={{Item:{{id:\"minecraft:nether_star\"}}}}] at @s run function {NAMESPACE}:portal/try_activate_item",
+            "# 1. Detect Heart of the Sea dropped/thrown into ANY cell of a book-filled chiseled_bookshelf frame in Overworld",
+            f"execute in minecraft:overworld as @e[type=item,nbt={{Item:{{id:\"minecraft:heart_of_the_sea\"}}}}] at @s run function {NAMESPACE}:portal/try_activate_item",
             "",
             "# 2. Ambient particles & frame integrity check for active Orange Way Portals (every 4 ticks)",
             f"execute if score #tick wl_clock matches 0 run function {NAMESPACE}:portal/tick_portals",
@@ -328,10 +378,88 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "# 6. Run 1:1 Vanilla Nether-Portal Charge, Orange Swirl Distortion VFX & Step-Out Re-Arm State Machine",
             f"execute as @a[tag=!wl_arriving] at @s run function {NAMESPACE}:portal/tick_player_portal",
             "",
+            "# 7. Inject random 2,102-work library books into empty-book lecterns (`wl_book_slot`) & gaze-fill chiseled bookshelves",
+            f"execute if score #tick wl_clock matches 0 in {NAMESPACE}:library as @e[type=marker,tag=wl_book_slot] at @s run function {NAMESPACE}:books/fill_lectern",
+            f"execute if score #tick wl_clock matches 5 in {NAMESPACE}:library as @e[type=marker,tag=wl_book_slot] at @s run function {NAMESPACE}:books/fill_lectern",
+            f"execute if score #tick wl_clock matches 10 in {NAMESPACE}:library as @e[type=marker,tag=wl_book_slot] at @s run function {NAMESPACE}:books/fill_lectern",
+            f"execute if score #tick wl_clock matches 15 in {NAMESPACE}:library as @e[type=marker,tag=wl_book_slot] at @s run function {NAMESPACE}:books/fill_lectern",
+            f"execute if score #tick wl_clock matches 0 in minecraft:overworld as @e[type=marker,tag=wl_book_slot] at @s run function {NAMESPACE}:books/fill_lectern",
+            f"execute in {NAMESPACE}:library as @a[nbt={{Dimension:\"{NAMESPACE}:library\"}}] at @s anchored eyes positioned ^ ^ ^0.5 run function {NAMESPACE}:books/gaze_start",
+            "",
             "# Safety net: if a player falls below Y=20 anywhere in the Library dimension, return them gently to the origin hall",
             f"execute in {NAMESPACE}:library as @a[nbt={{Dimension:\"{NAMESPACE}:library\"}},tag=!wl_arriving] at @s if entity @s[y=-64,dy=84] run tp @s 23.5 {TILE_BASE_Y + 2} 23.5",
         ],
     )
+
+    # -------------------------------------------------------------------------
+    # 4b. Random Lectern Injection & Lazy Gaze-Fill for Chiseled Bookshelves (MC 1.20.1)
+    # -------------------------------------------------------------------------
+    _write_fn(
+        fn_root / "books" / "fill_lectern.mcfunction",
+        [
+            "# One-shot random written_book injection from 2,102-work library pool for tagged lecterns",
+            "execute unless block ~ ~ ~ minecraft:lectern run kill @s",
+            "execute unless block ~ ~ ~ minecraft:lectern run return 0",
+            'summon minecraft:armor_stand ~ ~ ~ {Invisible:1b,Marker:1b,NoGravity:1b,Silent:1b,Invulnerable:1b,Tags:["wl_book_tmp"]}',
+            f"loot replace entity @e[type=minecraft:armor_stand,tag=wl_book_tmp,distance=..1.5,sort=nearest,limit=1] weapon.mainhand 1 loot {NAMESPACE}:books/wanderers_all",
+            "data modify block ~ ~ ~ Book set from entity @e[type=minecraft:armor_stand,tag=wl_book_tmp,distance=..1.5,sort=nearest,limit=1] HandItems[0]",
+            "data modify block ~ ~ ~ Page set value 0",
+            "kill @e[type=minecraft:armor_stand,tag=wl_book_tmp,distance=..2]",
+            "kill @s",
+        ],
+    )
+    _write_fn(
+        fn_root / "books" / "gaze_start.mcfunction",
+        [
+            "scoreboard players set #gaze_step wl_tmp 12",
+            f"function {NAMESPACE}:books/gaze_step",
+        ],
+    )
+    _write_fn(
+        fn_root / "books" / "gaze_step.mcfunction",
+        [
+            f"execute if block ~ ~ ~ minecraft:chiseled_bookshelf run function {NAMESPACE}:books/fill_shelf",
+            "execute if block ~ ~ ~ minecraft:chiseled_bookshelf run return 1",
+            f"execute unless block ~ ~ ~ #{NAMESPACE}:gaze_passable run return 0",
+            "scoreboard players remove #gaze_step wl_tmp 1",
+            f"execute if score #gaze_step wl_tmp matches 1.. positioned ^ ^ ^0.5 run function {NAMESPACE}:books/gaze_step",
+        ],
+    )
+    _write_fn(
+        fn_root / "books" / "fill_shelf.mcfunction",
+        [
+            f"execute align xyz run function {NAMESPACE}:books/_fill_shelf_aligned",
+        ],
+    )
+    fill_shelf_lines = [
+        "# Executed aligned at (bx.0, by.0, bz.0) of a targeted minecraft:chiseled_bookshelf",
+        "# Protect Way portal frames (both dormant `wl_way_slot` & active `wl_portal_library`) across all Portal Nexus Halls",
+        "execute positioned ~-0.1 ~-3.1 ~-1.6 if entity @e[type=minecraft:marker,tag=wl_way_slot,dx=0,dy=4,dz=3] run return 0",
+        "execute positioned ~-0.1 ~-3.1 ~-1.2 if entity @e[type=minecraft:marker,tag=wl_portal_library,tag=wl_axis_z,dx=0,dy=4,dz=3] run return 0",
+        "execute positioned ~-1.2 ~-3.1 ~-0.1 if entity @e[type=minecraft:marker,tag=wl_portal_library,tag=wl_axis_x,dx=3,dy=4,dz=0] run return 0",
+        "",
+        "# Snapshot ALL 6 visual occupied slots lacking `Items[{Slot:kb}]` BEFORE calling loot replace (updateState preserves siblings!)",
+        "scoreboard players set #s_any wl_tmp 0",
+    ]
+    for slot_i in range(6):
+        fill_shelf_lines.append(f"scoreboard players set #s{slot_i} wl_tmp 0")
+        fill_shelf_lines.append(
+            f"execute if block ~ ~ ~ minecraft:chiseled_bookshelf[slot_{slot_i}_occupied=true] "
+            f"unless data block ~ ~ ~ Items[{{Slot:{slot_i}b}}] run scoreboard players set #s{slot_i} wl_tmp 1"
+        )
+        fill_shelf_lines.append(
+            f"execute if score #s{slot_i} wl_tmp matches 1 run scoreboard players set #s_any wl_tmp 1"
+        )
+    fill_shelf_lines.extend([
+        "execute if score #s_any wl_tmp matches 0 run return 0",
+        "",
+        "# Populate empty visual slots on demand from the 2,102-work library corpus!",
+    ])
+    for slot_i in range(6):
+        fill_shelf_lines.append(
+            f"execute if score #s{slot_i} wl_tmp matches 1 run loot replace block ~ ~ ~ container.{slot_i} 1 loot {NAMESPACE}:books/wanderers_all"
+        )
+    _write_fn(fn_root / "books" / "_fill_shelf_aligned.mcfunction", fill_shelf_lines)
 
     # -------------------------------------------------------------------------
     # 5. Overworld Chiseled-Bookshelf Orange Portal Activation Functions
@@ -343,9 +471,9 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
     _write_fn(fn_root / "portal" / "spawn_library_z.mcfunction", _make_spawn_orange_curtain_lines("z", "wl_portal_library"))
 
     _write_fn(
-        fn_root / "portal" / "consume_one_star.mcfunction",
+        fn_root / "portal" / "consume_one_heart.mcfunction",
         [
-            "# Consume exactly 1 Nether Star from the dropped item stack",
+            "# Consume exactly 1 Heart of the Sea from the dropped item stack",
             "execute store result score #cnt wl_tmp run data get entity @s Item.Count 1",
             "scoreboard players remove #cnt wl_tmp 1",
             "execute if score #cnt wl_tmp matches ..0 run kill @s",
@@ -353,32 +481,31 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
         ],
     )
 
-    _write_fn(
-        fn_root / "portal" / "try_activate_item.mcfunction",
-        [
-            "# Test all 4 possible lower-row drop offsets (X-axis left/right, Z-axis north/south)",
-            "scoreboard players set #wl_activated wl_tmp 0",
-            "",
-            f"execute align xyz run function {NAMESPACE}:portal/check_frame_x",
-            f"execute if score #wl_ok wl_tmp matches 1 align xyz run function {NAMESPACE}:portal/spawn_overworld_x",
-            "execute if score #wl_ok wl_tmp matches 1 run scoreboard players set #wl_activated wl_tmp 1",
-            "",
-            f"execute if score #wl_activated wl_tmp matches 0 align xyz positioned ~-1 ~ ~ run function {NAMESPACE}:portal/check_frame_x",
-            f"execute if score #wl_activated wl_tmp matches 0 if score #wl_ok wl_tmp matches 1 align xyz positioned ~-1 ~ ~ run function {NAMESPACE}:portal/spawn_overworld_x",
-            "execute if score #wl_activated wl_tmp matches 0 if score #wl_ok wl_tmp matches 1 run scoreboard players set #wl_activated wl_tmp 1",
-            "",
-            f"execute if score #wl_activated wl_tmp matches 0 align xyz run function {NAMESPACE}:portal/check_frame_z",
-            f"execute if score #wl_activated wl_tmp matches 0 if score #wl_ok wl_tmp matches 1 align xyz run function {NAMESPACE}:portal/spawn_overworld_z",
-            "execute if score #wl_activated wl_tmp matches 0 if score #wl_ok wl_tmp matches 1 run scoreboard players set #wl_activated wl_tmp 1",
-            "",
-            f"execute if score #wl_activated wl_tmp matches 0 align xyz positioned ~ ~ ~-1 run function {NAMESPACE}:portal/check_frame_z",
-            f"execute if score #wl_activated wl_tmp matches 0 if score #wl_ok wl_tmp matches 1 align xyz positioned ~ ~ ~-1 run function {NAMESPACE}:portal/spawn_overworld_z",
-            "execute if score #wl_activated wl_tmp matches 0 if score #wl_ok wl_tmp matches 1 run scoreboard players set #wl_activated wl_tmp 1",
-            "",
-            f"execute if score #wl_activated wl_tmp matches 1 run function {NAMESPACE}:portal/consume_one_star",
-            'execute if score #wl_activated wl_tmp matches 1 run title @a[distance=..16] actionbar {"text":"✦ 门径已开启 —— 通往被放逐者之图书馆","color":"gold","bold":true}',
-        ],
-    )
+    # Scan ALL 6 interior cells (2 wide x 3 tall!) along both X and Z axes so a thrown Heart of the Sea
+    # activates IMMEDIATELY even while flying mid-air through the middle or upper doorway cells!
+    try_act_lines = [
+        "# Test all 12 possible 2x3 interior doorway positions (X-axis 6 cells + Z-axis 6 cells)",
+        "scoreboard players set #wl_activated wl_tmp 0",
+        "scoreboard players set #wl_missing_books wl_tmp 0",
+    ]
+    for axis_name, offsets in (
+        ("x", [(0, 0, 0), (-1, 0, 0), (0, -1, 0), (-1, -1, 0), (0, -2, 0), (-1, -2, 0)]),
+        ("z", [(0, 0, 0), (0, 0, -1), (0, -1, 0), (0, -1, -1), (0, -2, 0), (0, -2, -1)]),
+    ):
+        for dx, dy, dz in offsets:
+            pos_str = f"~{dx} ~{dy} ~{dz}"
+            try_act_lines.extend([
+                f"execute if score #wl_activated wl_tmp matches 0 align xyz positioned {pos_str} run function {NAMESPACE}:portal/check_frame_{axis_name}",
+                f"execute if score #wl_activated wl_tmp matches 0 if score #wl_ok wl_tmp matches 1 align xyz positioned {pos_str} run function {NAMESPACE}:portal/spawn_overworld_{axis_name}",
+                "execute if score #wl_activated wl_tmp matches 0 if score #wl_ok wl_tmp matches 1 run scoreboard players set #wl_activated wl_tmp 1",
+            ])
+    try_act_lines.extend([
+        "",
+        f"execute if score #wl_activated wl_tmp matches 1 run function {NAMESPACE}:portal/consume_one_heart",
+        'execute if score #wl_activated wl_tmp matches 1 run title @a[distance=..16] actionbar {"text":"✦ 门径已开启 —— 通往被放逐者之图书馆","color":"gold","bold":true}',
+        'execute if score #wl_activated wl_tmp matches 0 if score #wl_missing_books wl_tmp matches 1 if score #tick wl_clock matches 0 run title @a[distance=..10] actionbar {"text":"✦ 门框已识别，但仍有边栏雕纹书架未放入书籍（每格至少 1 本）","color":"yellow"}',
+    ])
+    _write_fn(fn_root / "portal" / "try_activate_item.mcfunction", try_act_lines)
 
     # Ambient orange swirling particles & integrity maintenance
     _write_fn(
@@ -1696,7 +1823,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "# Give all materials needed to build & ignite a Chiseled-Bookshelf Orange Way Portal in Overworld",
             "give @s minecraft:chiseled_bookshelf 14",
             "give @s minecraft:book 16",
-            "give @s minecraft:nether_star 1",
-            'tellraw @s [{"text":"[门径工具包] ","color":"gold","bold":true},{"text":"用雕纹书架搭 4×5 传送门框架，每格雕纹书架至少放入 1 本书，再往门内丢入 1 个下界之星即可激活！","color":"yellow"}]',
+            "give @s minecraft:heart_of_the_sea 1",
+            'tellraw @s [{"text":"[门径工具包] ","color":"gold","bold":true},{"text":"用雕纹书架搭 4×5 传送门框架（4个角可选），10格边栏雕纹书架各放至少 1 本书，再往门洞内丢入 1 个海洋之心即可激活！","color":"yellow"}]',
         ],
     )

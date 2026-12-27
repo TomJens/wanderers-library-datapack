@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .books import BOOKS_JSON_PATH, MAX_PAGES_PER_VOLUME, MC_TITLE_MAX_UTF16, utf16_len
 from .nbt import read_nbt, unwrap
 from .structure import (
     DIR_VEC,
@@ -26,6 +27,7 @@ class ParsedTemplate:
     blocks: list[dict[str, Any]]
     jigsaws: list[dict[str, Any]]
     grid: dict[tuple[int, int, int], str]
+    entities: list[dict[str, Any]]
 
 
 def _parse_orientation(orient: str) -> tuple[str, str]:
@@ -144,6 +146,7 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
             blocks=blocks,
             jigsaws=jigsaws,
             grid=grid,
+            entities=data.get("entities", []),
         )
         report.append(
             f"[OK] {rel}.nbt -> size={sx}x{sy}x{sz}, palette={len(palette)}, blocks={len(blocks)}, jigsaws={len(jigsaws)}"
@@ -547,6 +550,11 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
     tick_txt = (data_root / "functions" / "tick.mcfunction").read_text(encoding="utf-8")
     if "y=-10,dy=30" in tick_txt:
         errors.append("tick.mcfunction void safety net uses broken `y=-10,dy=30` without `at @s`!")
+    if 'id:"minecraft:heart_of_the_sea"' not in tick_txt:
+        errors.append("tick.mcfunction must detect `minecraft:heart_of_the_sea` for Way portal activation!")
+    try_act_txt = (data_root / "functions" / "portal" / "try_activate_item.mcfunction").read_text(encoding="utf-8")
+    if "~0 ~-1 ~0" not in try_act_txt or "~0 ~-2 ~0" not in try_act_txt:
+        errors.append("try_activate_item.mcfunction must scan all 3 doorway heights (y=0,-1,-2)!")
 
     # Verify all 4 Restricted Medium Hubs (21x27x21, 8 sockets) & all Style-Transition arms (green outer -> red inner!)
     for rhub in ("restricted/prison_containment", "restricted/guard_quarters", "restricted/mechanism_chamber", "restricted/chains_iron_storage"):
@@ -621,11 +629,172 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
                 if not has_roof:
                     errors.append(f"hall/librarians_outpost missing roof/dome overhead at {(x, z)}!")
 
-    # Verify ZERO unformatted Python placeholders (e.g. `{NAMESPACE}`) in ANY .mcfunction!
+    # Verify ZERO unformatted Python placeholders (e.g. `{NAMESPACE}`) or 1.20.3+ `return run` in ANY .mcfunction!
     for fn_file in sorted((data_root / "functions").rglob("*.mcfunction")):
         ftxt = fn_file.read_text(encoding="utf-8")
         if "{NAMESPACE}" in ftxt:
             errors.append(f"{fn_file.relative_to(data_root).as_posix()} contains unformatted literal `{{NAMESPACE}}`!")
+        if "return run " in ftxt:
+            errors.append(f"{fn_file.relative_to(data_root).as_posix()} uses 1.20.3+ `return run` (unsupported in 1.20.1!)")
+
+    # Verify Lazy Gaze-Fill & Random Lectern runtime mcfunctions + 1.20.1 gaze_passable block tag
+    gp_file = data_root / "tags" / "blocks" / "gaze_passable.json"
+    if not gp_file.exists():
+        errors.append("Missing tags/blocks/gaze_passable.json")
+    else:
+        gp_raw = gp_file.read_text(encoding="utf-8")
+        if "#minecraft:carpets" in gp_raw:
+            errors.append("tags/blocks/gaze_passable.json uses pre-1.19 `#minecraft:carpets` instead of `#minecraft:wool_carpets`!")
+        gp_json = json.loads(gp_raw)
+        if not gp_json.get("values"):
+            errors.append("tags/blocks/gaze_passable.json has empty values list")
+    for req_book_fn in (
+        "books/fill_lectern.mcfunction",
+        "books/gaze_start.mcfunction",
+        "books/gaze_step.mcfunction",
+        "books/fill_shelf.mcfunction",
+        "books/_fill_shelf_aligned.mcfunction",
+    ):
+        if not (data_root / "functions" / req_book_fn).exists():
+            errors.append(f"Missing runtime book function: {req_book_fn}")
+    if "books/fill_lectern" not in tick_txt or "books/gaze_start" not in tick_txt:
+        errors.append("tick.mcfunction must invoke both `books/fill_lectern` and `books/gaze_start`!")
+
+    # Verify all 4 tiered Loot Tables exist, are valid MC 1.20.1 JSON, reference 25%/75% book mix, and EVERY container resolves!
+    lt_root = data_root / "loot_tables"
+    available_lts: set[str] = set()
+    for req_lt in (
+        "chests/stacks_barrel",
+        "chests/normal_chest",
+        "chests/restricted_chest",
+        "chests/undercroft_chest",
+    ):
+        lt_file = lt_root / f"{req_lt}.json"
+        if not lt_file.exists():
+            errors.append(f"Missing loot table: loot_tables/{req_lt}.json")
+            continue
+        raw_lt = lt_file.read_text(encoding="utf-8")
+        if "set_components" in raw_lt:
+            errors.append(f"loot_tables/{req_lt}.json uses 1.20.5+ `set_components` (incompatible with 1.20.1!)")
+        parsed_lt = json.loads(raw_lt)
+        if not parsed_lt.get("pools"):
+            errors.append(f"loot_tables/{req_lt}.json has no pools!")
+        if f"{namespace}:books/chest_book_mix" not in raw_lt:
+            errors.append(f"loot_tables/{req_lt}.json must reference `{namespace}:books/chest_book_mix`!")
+    if lt_root.exists():
+        for lt_file in lt_root.rglob("*.json"):
+            available_lts.add(f"{namespace}:{lt_file.relative_to(lt_root).with_suffix('').as_posix()}")
+
+    # Verify overrides/books.json + compiled loot_tables/books/* (2,102 works, <=70 pages, <=32 UTF-16 title, SNBT validity!)
+    if not BOOKS_JSON_PATH.exists():
+        errors.append(f"Missing books config: {BOOKS_JSON_PATH}")
+    else:
+        books_cfg = json.loads(BOOKS_JSON_PATH.read_text(encoding="utf-8"))
+        b_settings = books_cfg.get("settings", {})
+        if b_settings.get("corpus_source_count") != 2102:
+            errors.append(f"books.json expected corpus_source_count=2102, got {b_settings.get('corpus_source_count')}")
+        corpus = books_cfg.get("corpus", [])
+        if len(corpus) < 2102:
+            errors.append(f"books.json expected >=2102 split volumes, got {len(corpus)}")
+        for idx, vol in enumerate(corpus):
+            pages = vol.get("pages", [])
+            if not (1 <= len(pages) <= MAX_PAGES_PER_VOLUME):
+                errors.append(f"books.json corpus[{idx}] ({vol.get('id')}) has {len(pages)} pages (expected 1..{MAX_PAGES_PER_VOLUME})")
+                break
+            if not (1 <= utf16_len(vol.get("title", "")) <= MC_TITLE_MAX_UTF16):
+                errors.append(f"books.json corpus[{idx}] title exceeds {MC_TITLE_MAX_UTF16} UTF-16 chars: {vol.get('title')!r}")
+                break
+            if "／" in vol.get("author", ""):
+                errors.append(f"books.json corpus[{idx}] author still contains full-width slash: {vol.get('author')!r}")
+                break
+        for bid, fbook in books_cfg.get("fixed", {}).items():
+            if not (1 <= utf16_len(fbook.get("title", "")) <= MC_TITLE_MAX_UTF16):
+                errors.append(f"books.json fixed[{bid}] title exceeds {MC_TITLE_MAX_UTF16} UTF-16 chars: {fbook.get('title')!r}")
+            if not fbook.get("pages"):
+                errors.append(f"books.json fixed[{bid}] has empty pages")
+        for sb_item in books_cfg.get("short_books", []):
+            if not (1 <= utf16_len(sb_item.get("title", "")) <= MC_TITLE_MAX_UTF16):
+                errors.append(f"books.json short_book title exceeds {MC_TITLE_MAX_UTF16} UTF-16 chars: {sb_item.get('title')!r}")
+
+    mix_file = lt_root / "books" / "chest_book_mix.json"
+    all_books_file = lt_root / "books" / "wanderers_all.json"
+    total_shard_entries = 0
+    if not mix_file.exists() or not all_books_file.exists():
+        errors.append("Missing compiled book loot tables (`chest_book_mix.json` / `wanderers_all.json`)")
+    else:
+        mix_json = json.loads(mix_file.read_text(encoding="utf-8"))
+        mix_weights = {e["name"]: e["weight"] for e in mix_json["pools"][0]["entries"]}
+        if mix_weights.get(f"{namespace}:books/short_books") != 25 or mix_weights.get(f"{namespace}:books/wanderers_all") != 75:
+            errors.append(f"chest_book_mix.json weights mismatch (expected 25/75): {mix_weights}")
+        all_json = json.loads(all_books_file.read_text(encoding="utf-8"))
+        total_shard_entries = 0
+        for s_ref in all_json["pools"][0]["entries"]:
+            sname = s_ref["name"]
+            if sname not in available_lts:
+                errors.append(f"wanderers_all.json references missing shard {sname}")
+                continue
+            shard_path = lt_root / (sname.split(":", 1)[1] + ".json")
+            shard_parsed = json.loads(shard_path.read_text(encoding="utf-8"))
+            shard_entries = shard_parsed["pools"][0]["entries"]
+            if len(shard_entries) != s_ref["weight"]:
+                errors.append(f"{sname} weight {s_ref['weight']} != entry count {len(shard_entries)}")
+            total_shard_entries += len(shard_entries)
+
+        # Spot-check SNBT tag round-trip across tricky entries (quotes, backslashes, newlines, split volumes)
+        checked_snbt = 0
+        for lt_sub in sorted((lt_root / "books").glob("*.json")):
+            if lt_sub.name in ("wanderers_all.json", "chest_book_mix.json"):
+                continue
+            sub_data = json.loads(lt_sub.read_text(encoding="utf-8"))
+            for ent in sub_data["pools"][0]["entries"]:
+                snbt = ent["functions"][0]["tag"]
+                if not (snbt.startswith('{title:"') and ",resolved:1b,pages:[" in snbt and snbt.endswith("]}")):
+                    errors.append(f"Malformed SNBT wrapper in {lt_sub.name}: {snbt[:80]!r}")
+                    break
+                checked_snbt += 1
+
+    # Verify ZERO empty-book lecterns across ALL .nbt structures AND exact 26 `wl_book_slot` markers on valid lecterns!
+    empty_lectern_count = 0
+    book_slot_count = 0
+    for tname, tmpl in templates.items():
+        slot_positions = {
+            tuple(ent["blockPos"])
+            for ent in tmpl.entities
+            if "wl_book_slot" in ent.get("nbt", {}).get("Tags", [])
+        }
+        book_slot_count += len(slot_positions)
+        for b in tmpl.blocks:
+            bpos = tuple(b["pos"])
+            st = tmpl.palette[b["state"]]
+            if st["Name"] == "minecraft:lectern":
+                if st.get("Properties", {}).get("has_book") == "true" and not (b.get("nbt") or {}).get("Book"):
+                    empty_lectern_count += 1
+                    errors.append(f"{tname}: empty-book lectern (has_book=true without Book NBT) at {bpos}")
+        for spos in slot_positions:
+            if tmpl.grid.get(spos) != "minecraft:lectern":
+                errors.append(f"{tname}: wl_book_slot marker at {spos} is not on a lectern ({tmpl.grid.get(spos)})")
+    if empty_lectern_count > 0:
+        errors.append(f"Found {empty_lectern_count} empty-book lecterns across structures!")
+    if book_slot_count != 26:
+        errors.append(f"Expected 26 wl_book_slot markers across the 4 random-lectern template families, found {book_slot_count}")
+    report.append(
+        f"[OK] Verified 2,102-work corpus -> {total_shard_entries} split volumes (<=70p, <=32-char title, 0 empty lecterns, {book_slot_count} random wl_book_slot markers)"
+    )
+
+    loot_bound_containers = 0
+    for tname, tmpl in templates.items():
+        for b in tmpl.blocks:
+            bname = tmpl.palette[b["state"]]["Name"]
+            if bname in ("minecraft:chest", "minecraft:barrel"):
+                bnbt = b.get("nbt") or {}
+                lt_ref = bnbt.get("LootTable")
+                if lt_ref:
+                    loot_bound_containers += 1
+                    if lt_ref not in available_lts:
+                        errors.append(f"{tname} container {bname} at {b['pos']} references missing LootTable {lt_ref}")
+    if loot_bound_containers == 0:
+        errors.append("Expected LootTable bindings on chests/barrels across structures, found 0!")
+    report.append(f"[OK] Verified {len(available_lts)} MC 1.20.1 loot tables bound cleanly to {loot_bound_containers} chest/barrel instances")
     for rname in (
         "courtyards/room_single_office",
         "courtyards/room_quad_office",

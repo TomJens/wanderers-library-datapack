@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 import json
+import shutil
 import zipfile
 from pathlib import Path
 
+from .books import (
+    apply_books_to_structures,
+    ensure_books_config,
+    export_book_loot_tables,
+)
+from .nbt import Compound, String
 from .dimension_pack import export_dimension_and_portal_system
 from .modules.arch_caps import (
     POOL_GALLERY_CAPS,
@@ -49,11 +56,12 @@ from .modules.normal_hubs_extra import (
 )
 from .modules.restricted_archives import build_all_restricted_archives
 from .modules.undercroft import build_all_undercroft
-from .structure import StructureBuilder
+from .structure import BlockEntry, StructureBuilder
 
 NAMESPACE = "wanderers_library"
 PACK_FORMAT_1_20_1 = 15
 OVERRIDES_DIR = Path(__file__).resolve().parent.parent / "overrides" / "structures"
+LOOT_TABLES_SRC_DIR = Path(__file__).resolve().parent.parent / "overrides" / "loot_tables"
 
 # Maps source hub/hall templates to their Jigsaw-stripped macro-grid room core & threshold carpet.
 _DERIVED_ROOM_CORES: dict[str, tuple[str, str]] = {
@@ -105,6 +113,37 @@ def _apply_structure_overrides(out: dict[str, StructureBuilder]) -> None:
         )
 
 
+def _resolve_container_loot_table(struct_key: str, block_name: str) -> str:
+    """Choose the zone-appropriate 1.20.1 loot table for a chest or barrel."""
+    if struct_key.startswith(("restricted/", "rooms/rest_", "rooms/restricted_")):
+        return f"{NAMESPACE}:chests/restricted_chest"
+    if struct_key.startswith(("undercroft/", "hall/undercroft_", "rooms/uc_", "rooms/undercroft_")):
+        return f"{NAMESPACE}:chests/undercroft_chest"
+    if block_name == "minecraft:chest":
+        return f"{NAMESPACE}:chests/normal_chest"
+    return f"{NAMESPACE}:chests/stacks_barrel"
+
+
+def _apply_container_loot_tables(out: dict[str, StructureBuilder]) -> None:
+    """Attach vanilla 1.20.1 LootTable NBT to every chest & barrel lacking explicit LootTable/Items."""
+    for rel_key, sb in out.items():
+        for pos, entry in list(sb._blocks.items()):
+            if entry.name not in ("minecraft:chest", "minecraft:barrel"):
+                continue
+            if entry.nbt is not None and isinstance(entry.nbt.value, dict):
+                if "LootTable" in entry.nbt.value:
+                    continue
+                items_tag = entry.nbt.value.get("Items")
+                if items_tag is not None and getattr(items_tag, "value", None):
+                    continue
+            table_id = _resolve_container_loot_table(rel_key, entry.name)
+            loot_nbt = Compound({
+                "id": String(entry.name),
+                "LootTable": String(table_id),
+            })
+            sb._blocks[pos] = BlockEntry(entry.name, entry.props, loot_nbt)
+
+
 def _write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
@@ -122,7 +161,11 @@ def _single_element(location: str, weight: int = 1) -> dict:
     }
 
 
-def build_all_structures() -> dict[str, StructureBuilder]:
+def build_all_structures(
+    *,
+    rebuild_books: bool = False,
+    apply_book_config: bool = True,
+) -> tuple[dict[str, StructureBuilder], dict | None]:
     """Build all modular structures + 47x47 infinite-dimension macro-tiles."""
     out: dict[str, StructureBuilder] = {
         "hall/grand_reading_room": build_grand_reading_room(secondary=False),
@@ -160,12 +203,22 @@ def build_all_structures() -> dict[str, StructureBuilder]:
     out.update(build_all_restricted_archives())
     out.update(build_all_undercroft())
     _apply_structure_overrides(out)
-    return out
+    books_config: dict | None = None
+    if apply_book_config:
+        books_config = ensure_books_config(out, rebuild_corpus=rebuild_books)
+        apply_books_to_structures(out, books_config)
+    _apply_container_loot_tables(out)
+    return out, books_config
 
 
-def export_datapack(out_dir: Path, zip_path: Path | None = None) -> dict[str, StructureBuilder]:
+def export_datapack(
+    out_dir: Path,
+    zip_path: Path | None = None,
+    *,
+    rebuild_books: bool = False,
+) -> dict[str, StructureBuilder]:
     """Generate a complete Minecraft 1.20.1 Jigsaw datapack directory (and optional .zip)."""
-    structures = build_all_structures()
+    structures, books_config = build_all_structures(rebuild_books=rebuild_books, apply_book_config=True)
 
     # 1. pack.mcmeta (MC 1.20.1 -> pack_format 15)
     _write_json(
@@ -183,6 +236,18 @@ def export_datapack(out_dir: Path, zip_path: Path | None = None) -> dict[str, St
     # 2. Save .nbt structure templates under plural `structures/` (MC 1.20.1 standard)
     for rel_name, sb in structures.items():
         sb.save(data_root / "structures" / f"{rel_name}.nbt")
+
+    # 2b. Copy editable vanilla 1.20.1 Loot Tables from `overrides/loot_tables/` into plural `loot_tables/`
+    if LOOT_TABLES_SRC_DIR.exists():
+        lt_dst_root = data_root / "loot_tables"
+        for json_path in sorted(LOOT_TABLES_SRC_DIR.rglob("*.json")):
+            rel_lt = json_path.relative_to(LOOT_TABLES_SRC_DIR)
+            dst_path = lt_dst_root / rel_lt
+            dst_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(json_path, dst_path)
+
+    # 2c. Compile `overrides/books.json` into sharded pure-1.20.1 written_book loot tables
+    export_book_loot_tables(data_root / "loot_tables" / "books", books_config)
 
     # 3. Template Pools
     tp_root = data_root / "worldgen" / "template_pool"

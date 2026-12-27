@@ -640,7 +640,7 @@ def _build_transition_ground_arm(length: int, seed: int) -> StructureBuilder:
         "禁书区警戒通告",
         "司书议会",
         [
-            "前方即步入【禁书区与密室档案馆】。\n\n此处封存危险与诅咒典籍，未经司书长许可严禁擅动铁栅后的卷宗。",
+            "前方即步入禁书区与密室档案馆。\n\n此处封存危险与诅咒典籍，未经司书长许可严禁擅动铁栅后的卷宗。",
         ],
     )
     for z in range(length):
