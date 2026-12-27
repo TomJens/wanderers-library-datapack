@@ -29,7 +29,9 @@ from .modules.corridors import (
     build_ground_tjunction_corridor,
 )
 from .modules.courtyards import build_all_courtyards
+from .modules.courtyard_rooms import build_all_courtyard_rooms
 from .modules.grand_reading_room import build_grand_reading_room
+from .modules.librarians_outpost import build_all_outpost_parts
 from .modules.macro_tiles import build_all_macro_tiles
 from .modules.maze_tiles import build_all_maze_and_room_parts
 from .modules.medium_hubs import (
@@ -56,6 +58,7 @@ OVERRIDES_DIR = Path(__file__).resolve().parent.parent / "overrides" / "structur
 # Maps source hub/hall templates to their Jigsaw-stripped macro-grid room core & threshold carpet.
 _DERIVED_ROOM_CORES: dict[str, tuple[str, str]] = {
     "hall/grand_reading_room_secondary": ("rooms/grand_hall_core", "minecraft:green_carpet"),
+    "hall/librarians_outpost": ("rooms/outpost_hall_core", "minecraft:green_carpet"),
     "hubs/spiral_stair_atrium": ("rooms/spiral_hub_core", "minecraft:green_carpet"),
     "hubs/suspension_bridge_chasm": ("rooms/bridge_hub_core", "minecraft:green_carpet"),
     "hubs/escher_inverted_vault": ("rooms/escher_hub_core", "minecraft:green_carpet"),
@@ -152,6 +155,8 @@ def build_all_structures() -> dict[str, StructureBuilder]:
     out.update(build_all_macro_tiles())
     out.update(build_all_maze_and_room_parts())
     out.update(build_all_courtyards())
+    out.update(build_all_courtyard_rooms())
+    out.update(build_all_outpost_parts())
     out.update(build_all_restricted_archives())
     out.update(build_all_undercroft())
     _apply_structure_overrides(out)

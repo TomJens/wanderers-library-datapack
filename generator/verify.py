@@ -466,6 +466,8 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
         "functions/gen/stamp_maze_tile.mcfunction",
         "functions/gen/check_and_place_courtyard.mcfunction",
         "functions/gen/stamp_courtyard.mcfunction",
+        "functions/gen/connect_room_bridges.mcfunction",
+        "functions/gen/stamp_outpost_hall_arms.mcfunction",
         "functions/gen/check_restricted_zone.mcfunction",
         "functions/gen/stamp_restricted_tile.mcfunction",
         "functions/gen/stamp_restricted_hub_arms.mcfunction",
@@ -514,7 +516,9 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
         "stamp_tile.mcfunction",
         "stamp_maze_tile.mcfunction",
         "stamp_courtyard.mcfunction",
+        "connect_room_bridges.mcfunction",
         "stamp_grand_hall_arms.mcfunction",
+        "stamp_outpost_hall_arms.mcfunction",
         "stamp_hub_arms.mcfunction",
         "stamp_portal_nexus_arms.mcfunction",
         "stamp_restricted_tile.mcfunction",
@@ -604,6 +608,25 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
                 continue
             if (bx <= 11 or bx >= 35) and (bz <= 11 or bz >= 35):
                 errors.append(f"{sb_name} intrudes into 12x12 courtyard corner at {(bx, by, bz)}: {bname}")
+
+    # Verify Librarians' Outpost Grand Hall variant (35x39x35, 8 sockets) & 5 Functional Rooms (22x13x22) + 4-way bridges!
+    oh = templates[f"{namespace}:hall/librarians_outpost"]
+    if oh.size != (35, 39, 35) or len(oh.jigsaws) != 8:
+        errors.append(f"hall/librarians_outpost invalid size/sockets: size={oh.size}, jigsaws={len(oh.jigsaws)}")
+    for rname in (
+        "courtyards/room_single_office",
+        "courtyards/room_quad_office",
+        "courtyards/room_dense_study",
+        "courtyards/room_tea_house",
+        "courtyards/room_lecture_hall",
+    ):
+        rt = templates[f"{namespace}:{rname}"]
+        if rt.size != (22, 13, 22):
+            errors.append(f"{rname} size {rt.size} must be 22x13x22 to fit 24x24 void wells")
+    for bdir, exp_sz in (("n", (5, 8, 11)), ("s", (5, 8, 11)), ("e", (11, 8, 5)), ("w", (11, 8, 5))):
+        bt = templates[f"{namespace}:courtyards/room_bridge_{bdir}"]
+        if bt.size != exp_sz:
+            errors.append(f"courtyards/room_bridge_{bdir} size {bt.size} != {exp_sz}")
 
     # Verify all 10 botanical courtyards are 22x25x22 and both portal arms carry 4+4=8 wl_way_slot markers!
     for cname in (
