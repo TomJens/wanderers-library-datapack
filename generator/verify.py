@@ -299,6 +299,7 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
         "minecraft:potted_fern",
         "minecraft:potted_azalea_bush",
         "minecraft:potted_flowering_azalea_bush",
+        "minecraft:potted_mangrove_propagule",
         "minecraft:yellow_candle",
         "minecraft:green_candle",
         "minecraft:red_candle",
@@ -408,6 +409,27 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
                 below = state_map.get((bx, by - 1, bz))
                 if below is None or below["Name"] != "minecraft:water":
                     errors.append(f"{tname}: lily_pad not on water at {(bx, by, bz)} (below={below})")
+            elif bname == "minecraft:mangrove_propagule":
+                if props.get("hanging") == "true":
+                    above = state_map.get((bx, by + 1, bz))
+                    if above is None or above["Name"] != "minecraft:mangrove_leaves":
+                        errors.append(f"{tname}: hanging mangrove_propagule not under mangrove_leaves at {(bx, by, bz)} (above={above})")
+                else:
+                    below = state_map.get((bx, by - 1, bz))
+                    if below is None or below["Name"] not in ("minecraft:moss_block", "minecraft:mud", "minecraft:muddy_mangrove_roots", "minecraft:dirt", "minecraft:grass_block", "minecraft:rooted_dirt", "minecraft:podzol"):
+                        errors.append(f"{tname}: standing mangrove_propagule on invalid soil at {(bx, by, bz)} (below={below})")
+            elif bname == "minecraft:vine":
+                attached = False
+                for dname, (dx, dy, dz) in (("north", (0, 0, -1)), ("south", (0, 0, 1)), ("east", (1, 0, 0)), ("west", (-1, 0, 0)), ("up", (0, 1, 0))):
+                    if props.get(dname) == "true":
+                        nb = state_map.get((bx + dx, by + dy, bz + dz))
+                        if nb is not None and nb["Name"] not in ("minecraft:air", "minecraft:cave_air", "minecraft:light", "minecraft:vine"):
+                            attached = True
+                above = state_map.get((bx, by + 1, bz))
+                if above is not None and above["Name"] == "minecraft:vine":
+                    attached = True
+                if not attached:
+                    errors.append(f"{tname}: detached vine at {(bx, by, bz)} (props={props})")
             elif bname == "minecraft:water":
                 # Floating water pools MUST be strictly enclosed on bottom and all 4 horizontal sides!
                 below = state_map.get((bx, by - 1, bz))
@@ -448,6 +470,14 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
         "functions/gen/stamp_restricted_tile.mcfunction",
         "functions/gen/stamp_restricted_hub_arms.mcfunction",
         "functions/gen/stamp_restricted_vault_arms.mcfunction",
+        "functions/gen/check_undercroft_zone.mcfunction",
+        "functions/gen/stamp_undercroft_tile.mcfunction",
+        "functions/gen/stamp_undercroft_grand_arms.mcfunction",
+        "functions/gen/stamp_undercroft_hub_arms.mcfunction",
+        "functions/gen/stamp_undercroft_vault_arms.mcfunction",
+        "functions/locate/restricted.mcfunction",
+        "functions/locate/undercroft.mcfunction",
+        "functions/locate/tp_last.mcfunction",
     ):
         fpath = data_root / req_rel
         if not fpath.exists():
@@ -490,6 +520,10 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
         "stamp_restricted_tile.mcfunction",
         "stamp_restricted_hub_arms.mcfunction",
         "stamp_restricted_vault_arms.mcfunction",
+        "stamp_undercroft_tile.mcfunction",
+        "stamp_undercroft_grand_arms.mcfunction",
+        "stamp_undercroft_hub_arms.mcfunction",
+        "stamp_undercroft_vault_arms.mcfunction",
     ):
         txt = (data_root / "functions" / "gen" / fn_check).read_text(encoding="utf-8")
         for bad_rot in ("clockwise_90", "counterclockwise_90", "clockwise_180"):
@@ -526,6 +560,32 @@ def verify_datapack(datapack_dir: Path, namespace: str = "wanderers_library") ->
             errors.append(f"arms/trans_g13_{d_name} outer Normal edge {outer_pos} expected green_carpet, got {ta.grid.get(outer_pos)}")
         if ta.grid.get(inner_pos) != "minecraft:red_carpet":
             errors.append(f"arms/trans_g13_{d_name} inner Restricted edge {inner_pos} expected red_carpet, got {ta.grid.get(inner_pos)}")
+
+    # Verify Undercroft Grand Hall (35x39x35, 8 sockets), 5 Undercroft Medium Hubs (21x27x21, 8 sockets) & Natural Transition Arms!
+    ugh = templates[f"{namespace}:hall/undercroft_grand_hall"]
+    if ugh.size != (35, 39, 35) or len(ugh.jigsaws) != 8:
+        errors.append(f"hall/undercroft_grand_hall invalid size/sockets: size={ugh.size}, jigsaws={len(ugh.jigsaws)}")
+    for uhub in (
+        "undercroft/flooded_stacks",
+        "undercroft/collapsed_ruin_atrium",
+        "undercroft/rotting_root_nursery",
+        "undercroft/forgotten_archive_vault",
+        "undercroft/sunken_reading_hall",
+    ):
+        ut = templates[f"{namespace}:{uhub}"]
+        if ut.size != (21, 27, 21) or len(ut.jigsaws) != 8:
+            errors.append(f"{uhub} invalid size/sockets: size={ut.size}, jigsaws={len(ut.jigsaws)}")
+    for d_name, outer_pos, inner_pos in (
+        ("n", (4, 2, 0), (4, 2, 12)),
+        ("s", (4, 2, 12), (4, 2, 0)),
+        ("w", (0, 2, 4), (12, 2, 4)),
+        ("e", (12, 2, 4), (0, 2, 4)),
+    ):
+        uta = templates[f"{namespace}:arms/uc_trans_g13_{d_name}"]
+        if uta.grid.get(outer_pos) != "minecraft:green_carpet":
+            errors.append(f"arms/uc_trans_g13_{d_name} outer Normal edge {outer_pos} expected green_carpet, got {uta.grid.get(outer_pos)}")
+        if uta.grid.get(inner_pos) != "minecraft:moss_carpet":
+            errors.append(f"arms/uc_trans_g13_{d_name} inner Undercroft edge {inner_pos} expected moss_carpet, got {uta.grid.get(inner_pos)}")
 
     # Verify all 17 Floor-1 and 17 Floor-2 maze templates match their exact bitmask edges AND preserve 12x12 courtyard corners!
     for m in range(1, 16):

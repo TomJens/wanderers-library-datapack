@@ -46,6 +46,7 @@ from .modules.normal_hubs_extra import (
     build_tea_room_lounge,
 )
 from .modules.restricted_archives import build_all_restricted_archives
+from .modules.undercroft import build_all_undercroft
 from .structure import StructureBuilder
 
 NAMESPACE = "wanderers_library"
@@ -68,6 +69,12 @@ _DERIVED_ROOM_CORES: dict[str, tuple[str, str]] = {
     "restricted/guard_quarters": ("rooms/rest_guard_core", "minecraft:red_carpet"),
     "restricted/mechanism_chamber": ("rooms/rest_mech_core", "minecraft:red_carpet"),
     "restricted/chains_iron_storage": ("rooms/rest_chains_core", "minecraft:red_carpet"),
+    "hall/undercroft_grand_hall": ("rooms/uc_grand_hall_core", "minecraft:moss_carpet"),
+    "undercroft/flooded_stacks": ("rooms/uc_flooded_core", "minecraft:moss_carpet"),
+    "undercroft/collapsed_ruin_atrium": ("rooms/uc_ruin_core", "minecraft:moss_carpet"),
+    "undercroft/rotting_root_nursery": ("rooms/uc_nursery_core", "minecraft:moss_carpet"),
+    "undercroft/forgotten_archive_vault": ("rooms/uc_vault_core", "minecraft:moss_carpet"),
+    "undercroft/sunken_reading_hall": ("rooms/uc_sunken_core", "minecraft:moss_carpet"),
 }
 
 
@@ -146,6 +153,7 @@ def build_all_structures() -> dict[str, StructureBuilder]:
     out.update(build_all_maze_and_room_parts())
     out.update(build_all_courtyards())
     out.update(build_all_restricted_archives())
+    out.update(build_all_undercroft())
     _apply_structure_overrides(out)
     return out
 

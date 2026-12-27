@@ -672,6 +672,34 @@ def resolve_module_label(key: str) -> str:
         }
         return f"{tier_map[tier]}（{d_cn}）"
 
+    # 旧馆自然侵蚀过渡走廊 (arms/uc_trans_*)
+    if key.startswith("arms/uc_trans_"):
+        body = key[len("arms/uc_trans_"):]
+        tier, d = body.split("_", 1)
+        d_cn = _TRANS_DIR_CN[d]
+        tier_map = {
+            "g13": "旧馆底层藤蔓侵蚀过渡廊·短段13格",
+            "g19": "旧馆底层藤蔓侵蚀过渡廊·长段19格",
+            "u13": "旧馆二层藤蔓侵蚀过渡桥·短段13格",
+            "u20": "旧馆二层藤蔓侵蚀过渡桥·长段20格",
+        }
+        return f"{tier_map[tier]}（{d_cn}）"
+
+    # 旧馆腐朽木走廊 (arms/uc_*)
+    if key.startswith("arms/uc_"):
+        body = key[len("arms/uc_"):]
+        tier, d = body.split("_", 1)
+        d_cn = _DIR_CN[d]
+        tier_map = {
+            "g6": "旧馆大厅底层木廊臂·6格",
+            "u6": "旧馆大厅二层木廊桥·6格",
+            "g13": "旧馆底层废墟木书廊·短段13格",
+            "g19": "旧馆底层废墟木书廊·长段19格",
+            "u13": "旧馆二层残破木廊桥·短段13格",
+            "u20": "旧馆二层残破木廊桥·长段20格",
+        }
+        return f"{tier_map[tier]}（{d_cn}）"
+
     # 普通区定向连接臂 (arms/g6_*, u6_*, g13_*, u13_*, u20_*, g19_*)
     if key.startswith("arms/"):
         body = key[len("arms/"):]
@@ -705,6 +733,8 @@ def resolve_module_label(key: str) -> str:
             "u_cap": "二层定向封端·回廊突窗研读龛",
             "rest_g_cap": "禁书底层封端·符文铁栅封门",
             "rest_u_cap": "禁书二层封端·黑石红窗封门",
+            "uc_g_cap": "旧馆底层封端·红树根封堵残墙",
+            "uc_u_cap": "旧馆二层封端·残木藤蔓封门",
         }
         return f"{cap_map[prefix]}（{d_cn}）"
 
@@ -719,14 +749,18 @@ def _classify_module(key: str) -> tuple[int, str]:
         return (2, "普通区中型枢纽")
     if key.startswith("restricted/"):
         return (3, "禁书区中型结构")
+    if key.startswith("undercroft/"):
+        return (4, "被遗忘的旧馆·中型结构")
     if key.startswith("courtyards/"):
-        return (4, "植物中庭与栈桥")
-    if key.startswith("arms/trans_"):
-        return (5, "风格过渡关卡走廊")
+        return (5, "植物中庭与栈桥")
+    if key.startswith("arms/trans_") or key.startswith("arms/uc_trans_"):
+        return (6, "风格过渡走廊")
     if key.startswith("arms/rest_"):
-        return (6, "禁书区黑石走廊")
+        return (7, "禁书区黑石走廊")
+    if key.startswith("arms/uc_"):
+        return (8, "旧馆废墟木走廊")
     if key.startswith("corridors/"):
-        return (7, "标准书廊与门径厅")
+        return (9, "标准书廊与门径厅")
     if key.startswith("maze/"):
         return (8, "双层错层迷宫瓦片")
     if key.startswith("tiles/"):

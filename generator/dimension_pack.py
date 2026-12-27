@@ -259,6 +259,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "scoreboard players set #4 wl_const 4",
             "scoreboard players set #5 wl_const 5",
             "scoreboard players set #6 wl_const 6",
+            "scoreboard players set #8 wl_const 8",
             "scoreboard players set #9 wl_const 9",
             "scoreboard players set #13 wl_const 13",
             "scoreboard players set #16 wl_const 16",
@@ -856,11 +857,11 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
         ],
     )
 
-    # 7b-2. Restricted Archive 4.0% Zone Detector & Mandatory Style-Transition Stamper!
+    # 7b-2. Restricted Archive 8.0% Zone Detector & Mandatory Style-Transition Stamper!
     _write_fn(
         fn_root / "gen" / "check_restricted_zone.mcfunction",
         [
-            "# Determine if tile (#tx, #tz) belongs to a 3x2 Restricted Archive Wing (exact 4.0% area!)",
+            "# Determine if tile (#tx, #tz) belongs to a 3x2 Restricted Archive Wing (exact 8.0% area = 2/6 * 6/25!)",
             "scoreboard players set #is_rest wl_tmp 0",
             "scoreboard players set #tr_n wl_tmp 0",
             "scoreboard players set #tr_s wl_tmp 0",
@@ -881,7 +882,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "execute unless score #lx wl_tmp matches 1..3 run return 0",
             "execute unless score #lz wl_tmp matches 1..2 run return 0",
             "",
-            "# World-seeded super-cell hash -> 1/6 super-cells become a 6-tile Restricted Archive Wing!",
+            "# World-seeded super-cell hash -> 2/6 super-cells (rsh in 0..1) become a 6-tile Restricted Archive Wing (8.0%)!",
             "scoreboard players operation #rsx wl_tmp = #sx wl_tmp",
             "scoreboard players operation #rsx wl_tmp += #world_seed wl_const",
             "scoreboard players add #rsx wl_tmp 817263541",
@@ -902,7 +903,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "execute if score #rrot wl_tmp matches ..-1 run scoreboard players add #rrot wl_tmp 6",
             "scoreboard players operation #rsh wl_tmp %= #6 wl_const",
             "execute if score #rsh wl_tmp matches ..-1 run scoreboard players add #rsh wl_tmp 6",
-            "execute unless score #rsh wl_tmp matches 0 run return 0",
+            "execute unless score #rsh wl_tmp matches 0..1 run return 0",
             "",
             "# Confirmed Restricted Archive tile! Set mandatory Style-Transition flags for outer boundary sides:",
             "scoreboard players set #is_rest wl_tmp 1",
@@ -995,6 +996,183 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             f"execute if score #rslot wl_tmp matches 3 run place template {NAMESPACE}:rooms/rest_chains_core ~13 ~0 ~13 none none",
             f"execute if score #rslot wl_tmp matches 3 run function {NAMESPACE}:gen/stamp_restricted_hub_arms",
             f"execute if score #rslot wl_tmp matches 4..5 run function {NAMESPACE}:gen/stamp_restricted_vault_arms",
+        ],
+    )
+
+    # 7b-3. The Undercroft 12.0% Zone Detector (3x3 wings in 2/6 super-cells, mutually exclusive with Restricted!)
+    _write_fn(
+        fn_root / "gen" / "check_undercroft_zone.mcfunction",
+        [
+            "# Determine if tile (#tx, #tz) belongs to a 3x3 Undercroft Wing (exact 12.0% area = 2/6 * 9/25!)",
+            "# Mutually exclusive with Restricted Archives (uses rsh in 2..3 vs Restricted 0..1; >=2 Normal buffer tiles!)",
+            "scoreboard players set #is_uc wl_tmp 0",
+            "scoreboard players set #tr_n wl_tmp 0",
+            "scoreboard players set #tr_s wl_tmp 0",
+            "scoreboard players set #tr_w wl_tmp 0",
+            "scoreboard players set #tr_e wl_tmp 0",
+            "scoreboard players operation #sx wl_tmp = #tx wl_tmp",
+            "scoreboard players operation #sz wl_tmp = #tz wl_tmp",
+            "scoreboard players operation #sx wl_tmp /= #5 wl_const",
+            "scoreboard players operation #sz wl_tmp /= #5 wl_const",
+            "# Never place an Undercroft wing inside the origin super-cell (0, 0)",
+            "execute if score #sx wl_tmp matches 0 if score #sz wl_tmp matches 0 run return 0",
+            "scoreboard players operation #lx wl_tmp = #tx wl_tmp",
+            "scoreboard players operation #lx wl_tmp %= #5 wl_const",
+            "execute if score #lx wl_tmp matches ..-1 run scoreboard players add #lx wl_tmp 5",
+            "scoreboard players operation #lz wl_tmp = #tz wl_tmp",
+            "scoreboard players operation #lz wl_tmp %= #5 wl_const",
+            "execute if score #lz wl_tmp matches ..-1 run scoreboard players add #lz wl_tmp 5",
+            "execute unless score #lx wl_tmp matches 1..3 run return 0",
+            "execute unless score #lz wl_tmp matches 1..3 run return 0",
+            "",
+            "# Same deterministic world-seeded super-cell hash -> rsh in 2..3 becomes a 3x3 Undercroft Wing (12.0%)!",
+            "scoreboard players operation #rsx wl_tmp = #sx wl_tmp",
+            "scoreboard players operation #rsx wl_tmp += #world_seed wl_const",
+            "scoreboard players add #rsx wl_tmp 817263541",
+            "scoreboard players operation #rsx wl_tmp *= #p1 wl_const",
+            "scoreboard players operation #rsz wl_tmp = #sz wl_tmp",
+            "scoreboard players add #rsz wl_tmp 314159265",
+            "scoreboard players operation #rsz wl_tmp *= #p2 wl_const",
+            "scoreboard players operation #rsh wl_tmp = #rsx wl_tmp",
+            "scoreboard players operation #rsh wl_tmp *= #rsz wl_tmp",
+            "scoreboard players operation #rsh wl_tmp /= #256 wl_const",
+            "scoreboard players operation #rsh wl_tmp += #rsx wl_tmp",
+            "scoreboard players operation #rsh wl_tmp += #rsz wl_tmp",
+            "scoreboard players operation #rsh wl_tmp *= #p3 wl_const",
+            "scoreboard players operation #rsh wl_tmp /= #256 wl_const",
+            "scoreboard players operation #urot wl_tmp = #rsh wl_tmp",
+            "scoreboard players operation #urot wl_tmp /= #6 wl_const",
+            "scoreboard players operation #urot wl_tmp %= #8 wl_const",
+            "execute if score #urot wl_tmp matches ..-1 run scoreboard players add #urot wl_tmp 8",
+            "scoreboard players operation #rsh wl_tmp %= #6 wl_const",
+            "execute if score #rsh wl_tmp matches ..-1 run scoreboard players add #rsh wl_tmp 6",
+            "execute unless score #rsh wl_tmp matches 2..3 run return 0",
+            "",
+            "# Confirmed Undercroft tile! Set mandatory Natural Vine-Overgrowth Transition flags on outer boundary sides:",
+            "scoreboard players set #is_uc wl_tmp 1",
+            "execute if score #lz wl_tmp matches 1 run scoreboard players set #tr_n wl_tmp 1",
+            "execute if score #lz wl_tmp matches 3 run scoreboard players set #tr_s wl_tmp 1",
+            "execute if score #lx wl_tmp matches 1 run scoreboard players set #tr_w wl_tmp 1",
+            "execute if score #lx wl_tmp matches 3 run scoreboard players set #tr_e wl_tmp 1",
+            "",
+            "# Center tile (lx=2, lz=2) -> #uslot=8 (Undercroft Grand Reading Room, guaranteed non-adjacent to any other Grand Hall!)",
+            "# Surrounding 8 ring tiles -> unique slots 0..7 shifted by #urot (all 5 Undercroft Medium Hubs + 3 Ruined Vaults!)",
+            "scoreboard players set #uslot wl_tmp 8",
+            "execute if score #lx wl_tmp matches 1 if score #lz wl_tmp matches 1 run scoreboard players set #uslot wl_tmp 0",
+            "execute if score #lx wl_tmp matches 2 if score #lz wl_tmp matches 1 run scoreboard players set #uslot wl_tmp 1",
+            "execute if score #lx wl_tmp matches 3 if score #lz wl_tmp matches 1 run scoreboard players set #uslot wl_tmp 2",
+            "execute if score #lx wl_tmp matches 3 if score #lz wl_tmp matches 2 run scoreboard players set #uslot wl_tmp 3",
+            "execute if score #lx wl_tmp matches 3 if score #lz wl_tmp matches 3 run scoreboard players set #uslot wl_tmp 4",
+            "execute if score #lx wl_tmp matches 2 if score #lz wl_tmp matches 3 run scoreboard players set #uslot wl_tmp 5",
+            "execute if score #lx wl_tmp matches 1 if score #lz wl_tmp matches 3 run scoreboard players set #uslot wl_tmp 6",
+            "execute if score #lx wl_tmp matches 1 if score #lz wl_tmp matches 2 run scoreboard players set #uslot wl_tmp 7",
+            "execute if score #uslot wl_tmp matches 0..7 run scoreboard players operation #uslot wl_tmp += #urot wl_tmp",
+            "execute if score #uslot wl_tmp matches 0..15 run scoreboard players operation #uslot wl_tmp %= #8 wl_const",
+            "execute if score #lx wl_tmp matches 2 if score #lz wl_tmp matches 2 run scoreboard players set #uslot wl_tmp 8",
+        ],
+    )
+
+    _write_fn(
+        fn_root / "gen" / "stamp_undercroft_grand_arms.mcfunction",
+        [
+            f"place template {NAMESPACE}:rooms/uc_grand_hall_core ~6 ~0 ~6 none none",
+            f"execute if score #n1 wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_g6_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_n ~19 ~0 ~3 none none",
+            f"execute if score #s1 wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_g6_s ~19 ~0 ~41 none none",
+            f"execute if score #s1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_s ~19 ~0 ~41 none none",
+            f"execute if score #w1 wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_g6_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_w ~3 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_g6_e ~41 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_e ~41 ~0 ~19 none none",
+            f"execute if score #n2 wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_u6_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_n ~20 ~11 ~3 none none",
+            f"execute if score #s2 wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_u6_s ~20 ~11 ~41 none none",
+            f"execute if score #s2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_s ~20 ~11 ~41 none none",
+            f"execute if score #w2 wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_u6_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_w ~3 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_u6_e ~41 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_e ~41 ~11 ~20 none none",
+        ],
+    )
+
+    _write_fn(
+        fn_root / "gen" / "stamp_undercroft_hub_arms.mcfunction",
+        [
+            "# Stamp Undercroft Hub arms: Natural Vine-Overgrowth Transition on Normal borders, Ruined Wood inside wing, Caps when closed!",
+            f"execute if score #n1 wl_tmp matches 1 if score #tr_n wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_g13_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 1 if score #tr_n wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_g13_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_n ~19 ~0 ~10 none none",
+            f"execute if score #s1 wl_tmp matches 1 if score #tr_s wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_g13_s ~19 ~0 ~34 none none",
+            f"execute if score #s1 wl_tmp matches 1 if score #tr_s wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_g13_s ~19 ~0 ~34 none none",
+            f"execute if score #s1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_s ~19 ~0 ~34 none none",
+            f"execute if score #w1 wl_tmp matches 1 if score #tr_w wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_g13_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 1 if score #tr_w wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_g13_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_w ~10 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 if score #tr_e wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_g13_e ~34 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 if score #tr_e wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_g13_e ~34 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_e ~34 ~0 ~19 none none",
+            f"execute if score #n2 wl_tmp matches 1 if score #tr_n wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_u13_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 1 if score #tr_n wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_u13_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_n ~20 ~11 ~10 none none",
+            f"execute if score #s2 wl_tmp matches 1 if score #tr_s wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_u13_s ~20 ~11 ~34 none none",
+            f"execute if score #s2 wl_tmp matches 1 if score #tr_s wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_u13_s ~20 ~11 ~34 none none",
+            f"execute if score #s2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_s ~20 ~11 ~34 none none",
+            f"execute if score #w2 wl_tmp matches 1 if score #tr_w wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_u13_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 1 if score #tr_w wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_u13_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_w ~10 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 if score #tr_e wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_u13_e ~34 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 if score #tr_e wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_u13_e ~34 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_e ~34 ~11 ~20 none none",
+        ],
+    )
+
+    _write_fn(
+        fn_root / "gen" / "stamp_undercroft_vault_arms.mcfunction",
+        [
+            f"place template {NAMESPACE}:rooms/undercroft_vault_core ~19 ~0 ~19 none none",
+            f"execute if score #n1 wl_tmp matches 1 if score #tr_n wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_g19_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 1 if score #tr_n wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_g19_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_n ~19 ~0 ~16 none none",
+            f"execute if score #s1 wl_tmp matches 1 if score #tr_s wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_g19_s ~19 ~0 ~28 none none",
+            f"execute if score #s1 wl_tmp matches 1 if score #tr_s wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_g19_s ~19 ~0 ~28 none none",
+            f"execute if score #s1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_s ~19 ~0 ~28 none none",
+            f"execute if score #w1 wl_tmp matches 1 if score #tr_w wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_g19_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 1 if score #tr_w wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_g19_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_w ~16 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 if score #tr_e wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_g19_e ~28 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 if score #tr_e wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_g19_e ~28 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_g_cap_e ~28 ~0 ~19 none none",
+            f"execute if score #n2 wl_tmp matches 1 if score #tr_n wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_u20_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 1 if score #tr_n wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_u20_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_n ~20 ~11 ~17 none none",
+            f"execute if score #s2 wl_tmp matches 1 if score #tr_s wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_u20_s ~20 ~11 ~27 none none",
+            f"execute if score #s2 wl_tmp matches 1 if score #tr_s wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_u20_s ~20 ~11 ~27 none none",
+            f"execute if score #s2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_s ~20 ~11 ~27 none none",
+            f"execute if score #w2 wl_tmp matches 1 if score #tr_w wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_u20_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 1 if score #tr_w wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_u20_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_w ~17 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 if score #tr_e wl_tmp matches 1 run place template {NAMESPACE}:arms/uc_trans_u20_e ~27 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 if score #tr_e wl_tmp matches 0 run place template {NAMESPACE}:arms/uc_u20_e ~27 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/uc_u_cap_e ~27 ~11 ~20 none none",
+        ],
+    )
+
+    _write_fn(
+        fn_root / "gen" / "stamp_undercroft_tile.mcfunction",
+        [
+            "# Every 9-tile 3x3 Undercroft Wing places 1 Undercroft Grand Hall (center) + all 5 Medium Hubs + 3 Ruined Vaults!",
+            f"execute if score #uslot wl_tmp matches 8 run function {NAMESPACE}:gen/stamp_undercroft_grand_arms",
+            f"execute if score #uslot wl_tmp matches 0 run place template {NAMESPACE}:rooms/uc_flooded_core ~13 ~0 ~13 none none",
+            f"execute if score #uslot wl_tmp matches 0 run function {NAMESPACE}:gen/stamp_undercroft_hub_arms",
+            f"execute if score #uslot wl_tmp matches 1 run place template {NAMESPACE}:rooms/uc_ruin_core ~13 ~0 ~13 none none",
+            f"execute if score #uslot wl_tmp matches 1 run function {NAMESPACE}:gen/stamp_undercroft_hub_arms",
+            f"execute if score #uslot wl_tmp matches 2 run place template {NAMESPACE}:rooms/uc_nursery_core ~13 ~0 ~13 none none",
+            f"execute if score #uslot wl_tmp matches 2 run function {NAMESPACE}:gen/stamp_undercroft_hub_arms",
+            f"execute if score #uslot wl_tmp matches 3 run place template {NAMESPACE}:rooms/uc_vault_core ~13 ~0 ~13 none none",
+            f"execute if score #uslot wl_tmp matches 3 run function {NAMESPACE}:gen/stamp_undercroft_hub_arms",
+            f"execute if score #uslot wl_tmp matches 4 run place template {NAMESPACE}:rooms/uc_sunken_core ~13 ~0 ~13 none none",
+            f"execute if score #uslot wl_tmp matches 4 run function {NAMESPACE}:gen/stamp_undercroft_hub_arms",
+            f"execute if score #uslot wl_tmp matches 5..7 run function {NAMESPACE}:gen/stamp_undercroft_vault_arms",
         ],
     )
 
@@ -1111,10 +1289,15 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "execute if score #tx wl_tmp matches 0 if score #tz wl_tmp matches 0 run scoreboard players set #placed wl_tmp 1",
             "execute if score #placed wl_tmp matches 1 run return 0",
             "",
-            "# Check if this tile falls inside a rare 4.0% Restricted Archive Wing (strictly connected via Transition Corridors!)",
+            "# Check if this tile falls inside an 8.0% Restricted Archive Wing (strictly connected via Transition Corridors!)",
             f"function {NAMESPACE}:gen/check_restricted_zone",
             f"execute if score #is_rest wl_tmp matches 1 run function {NAMESPACE}:gen/stamp_restricted_tile",
             "execute if score #is_rest wl_tmp matches 1 run return 0",
+            "",
+            "# Check if this tile falls inside a 12.0% Undercroft Wing (strictly connected via Natural Vine-Overgrowth Corridors!)",
+            f"function {NAMESPACE}:gen/check_undercroft_zone",
+            f"execute if score #is_uc wl_tmp matches 1 run function {NAMESPACE}:gen/stamp_undercroft_tile",
+            "execute if score #is_uc wl_tmp matches 1 run return 0",
             "",
             "# Non-Linear World-Seeded 2D Coordinate Hash -> #h in [0..15], #hub_pick in [0..8], S-bend toggles #sb/#sb2",
             "scoreboard players operation #hx wl_tmp = #tx wl_tmp",
@@ -1277,6 +1460,142 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             f"execute if score #edge_open wl_tmp matches 1 run place template {NAMESPACE}:courtyards/bridge_n ~-2 ~0 ~-21 none none",
         ],
     )
+
+    # 7f. Built-in World-Seeded Locate Commands (`/function wanderers_library:locate/undercroft` & `locate/restricted`)
+    # Spiral-searches 7x7 super-cells around the player using the exact same hash, prints exact coords + one-click TP!
+    _write_fn(
+        fn_root / "locate" / "_probe_supercell.mcfunction",
+        [
+            "# Evaluate candidate super-cell (#sx, #sz) against target zone (#loc_target: 1=Restricted, 2=Undercroft)",
+            "execute if score #loc_found wl_tmp matches 1 run return 0",
+            "execute if score #sx wl_tmp matches 0 if score #sz wl_tmp matches 0 run return 0",
+            "scoreboard players operation #rsx wl_tmp = #sx wl_tmp",
+            "scoreboard players operation #rsx wl_tmp += #world_seed wl_const",
+            "scoreboard players add #rsx wl_tmp 817263541",
+            "scoreboard players operation #rsx wl_tmp *= #p1 wl_const",
+            "scoreboard players operation #rsz wl_tmp = #sz wl_tmp",
+            "scoreboard players add #rsz wl_tmp 314159265",
+            "scoreboard players operation #rsz wl_tmp *= #p2 wl_const",
+            "scoreboard players operation #rsh wl_tmp = #rsx wl_tmp",
+            "scoreboard players operation #rsh wl_tmp *= #rsz wl_tmp",
+            "scoreboard players operation #rsh wl_tmp /= #256 wl_const",
+            "scoreboard players operation #rsh wl_tmp += #rsx wl_tmp",
+            "scoreboard players operation #rsh wl_tmp += #rsz wl_tmp",
+            "scoreboard players operation #rsh wl_tmp *= #p3 wl_const",
+            "scoreboard players operation #rsh wl_tmp /= #256 wl_const",
+            "scoreboard players operation #rsh wl_tmp %= #6 wl_const",
+            "execute if score #rsh wl_tmp matches ..-1 run scoreboard players add #rsh wl_tmp 6",
+            "execute if score #loc_target wl_tmp matches 1 if score #rsh wl_tmp matches 0..1 run scoreboard players set #loc_found wl_tmp 1",
+            "execute if score #loc_target wl_tmp matches 2 if score #rsh wl_tmp matches 2..3 run scoreboard players set #loc_found wl_tmp 1",
+            "execute unless score #loc_found wl_tmp matches 1 run return 0",
+            "# Compute exact world block center of the matched wing!",
+            "scoreboard players operation #loc_tx wl_tmp = #sx wl_tmp",
+            "scoreboard players operation #loc_tx wl_tmp *= #5 wl_const",
+            "scoreboard players add #loc_tx wl_tmp 2",
+            "scoreboard players operation #loc_tz wl_tmp = #sz wl_tmp",
+            "scoreboard players operation #loc_tz wl_tmp *= #5 wl_const",
+            "execute if score #loc_target wl_tmp matches 1 run scoreboard players add #loc_tz wl_tmp 1",
+            "execute if score #loc_target wl_tmp matches 2 run scoreboard players add #loc_tz wl_tmp 2",
+            "scoreboard players operation #loc_x wl_tmp = #loc_tx wl_tmp",
+            "scoreboard players operation #loc_x wl_tmp *= #stride wl_const",
+            "scoreboard players add #loc_x wl_tmp 23",
+            "scoreboard players operation #loc_z wl_tmp = #loc_tz wl_tmp",
+            "scoreboard players operation #loc_z wl_tmp *= #stride wl_const",
+            "scoreboard players add #loc_z wl_tmp 23",
+        ],
+    )
+
+    spiral_sc = sorted(
+        [(ox, oz) for ox in range(-3, 4) for oz in range(-3, 4)],
+        key=lambda p: (p[0] * p[0] + p[1] * p[1], abs(p[0]) + abs(p[1]), p[0], p[1]),
+    )
+    locate_search_lines = [
+        "# Compute player's current 5x5 super-cell (#csx, #csz)",
+        "execute store result score #px wl_tmp run data get entity @s Pos[0] 1",
+        "execute store result score #pz wl_tmp run data get entity @s Pos[2] 1",
+        "scoreboard players operation #csx wl_tmp = #px wl_tmp",
+        "scoreboard players operation #csz wl_tmp = #pz wl_tmp",
+        "scoreboard players operation #csx wl_tmp /= #stride wl_const",
+        "scoreboard players operation #csz wl_tmp /= #stride wl_const",
+        "scoreboard players operation #csx wl_tmp /= #5 wl_const",
+        "scoreboard players operation #csz wl_tmp /= #5 wl_const",
+        "scoreboard players set #loc_found wl_tmp 0",
+    ]
+    for ox, oz in spiral_sc:
+        locate_search_lines.append("execute if score #loc_found wl_tmp matches 0 run scoreboard players operation #sx wl_tmp = #csx wl_tmp")
+        locate_search_lines.append("execute if score #loc_found wl_tmp matches 0 run scoreboard players operation #sz wl_tmp = #csz wl_tmp")
+        if ox > 0:
+            locate_search_lines.append(f"execute if score #loc_found wl_tmp matches 0 run scoreboard players add #sx wl_tmp {ox}")
+        elif ox < 0:
+            locate_search_lines.append(f"execute if score #loc_found wl_tmp matches 0 run scoreboard players remove #sx wl_tmp {-ox}")
+        if oz > 0:
+            locate_search_lines.append(f"execute if score #loc_found wl_tmp matches 0 run scoreboard players add #sz wl_tmp {oz}")
+        elif oz < 0:
+            locate_search_lines.append(f"execute if score #loc_found wl_tmp matches 0 run scoreboard players remove #sz wl_tmp {-oz}")
+        locate_search_lines.append(f"execute if score #loc_found wl_tmp matches 0 run function {NAMESPACE}:locate/_probe_supercell")
+    _write_fn(fn_root / "locate" / "_search_spiral.mcfunction", locate_search_lines)
+
+    _write_fn(
+        fn_root / "locate" / "restricted.mcfunction",
+        [
+            "scoreboard players set #loc_target wl_tmp 1",
+            f"function {NAMESPACE}:locate/_search_spiral",
+            (
+                'execute if score #loc_found wl_tmp matches 1 run tellraw @s ['
+                '{"text":"[被放逐者之图书馆] ","color":"gold","bold":true},'
+                '{"text":"最近的【禁书区】位于: ","color":"red"},'
+                '{"text":"[","color":"green"},{"score":{"name":"#loc_x","objective":"wl_tmp"},"color":"green"},'
+                '{"text":", 66, ","color":"green"},{"score":{"name":"#loc_z","objective":"wl_tmp"},"color":"green"},'
+                '{"text":"] ","color":"green"},'
+                '{"text":"[点击直接传送]","color":"aqua","bold":true,"underlined":true,'
+                f'"clickEvent":{{"action":"run_command","value":"/function {NAMESPACE}:locate/tp_last"}},'
+                '"hoverEvent":{"action":"show_text","contents":"点击传送到该禁书区中心"}}]'
+            ),
+            'execute unless score #loc_found wl_tmp matches 1 run tellraw @s {"text":"[被放逐者之图书馆] 附近 7x7 超级网格内未找到禁书区","color":"yellow"}',
+        ],
+    )
+
+    _write_fn(
+        fn_root / "locate" / "undercroft.mcfunction",
+        [
+            "scoreboard players set #loc_target wl_tmp 2",
+            f"function {NAMESPACE}:locate/_search_spiral",
+            (
+                'execute if score #loc_found wl_tmp matches 1 run tellraw @s ['
+                '{"text":"[被放逐者之图书馆] ","color":"gold","bold":true},'
+                '{"text":"最近的【被遗忘的旧馆（旧馆中央大厅）】位于: ","color":"dark_green"},'
+                '{"text":"[","color":"green"},{"score":{"name":"#loc_x","objective":"wl_tmp"},"color":"green"},'
+                '{"text":", 66, ","color":"green"},{"score":{"name":"#loc_z","objective":"wl_tmp"},"color":"green"},'
+                '{"text":"] ","color":"green"},'
+                '{"text":"[点击直接传送]","color":"aqua","bold":true,"underlined":true,'
+                f'"clickEvent":{{"action":"run_command","value":"/function {NAMESPACE}:locate/tp_last"}},'
+                '"hoverEvent":{"action":"show_text","contents":"点击传送到该旧馆中央大厅"}}]'
+            ),
+            'execute unless score #loc_found wl_tmp matches 1 run tellraw @s {"text":"[被放逐者之图书馆] 附近 7x7 超级网格内未找到被遗忘的旧馆","color":"yellow"}',
+        ],
+    )
+
+    tp_last_lines = [
+        "# Chunk-independent binary TP in wanderers_library:library to the last located (#loc_x, 66, #loc_z)",
+        'execute unless score #loc_found wl_tmp matches 1 run tellraw @s {"text":"[被放逐者之图书馆] 请先运行 locate/undercroft 或 locate/restricted","color":"yellow"}',
+        "execute unless score #loc_found wl_tmp matches 1 run return 0",
+        "scoreboard players operation #dx wl_tmp = #loc_x wl_tmp",
+        "scoreboard players operation #dz wl_tmp = #loc_z wl_tmp",
+        "effect give @s minecraft:slow_falling 4 0 true",
+        f"execute in {NAMESPACE}:library run tp @s 0.5 {TILE_BASE_Y + 2}.0 0.5",
+    ]
+    for step in (524288, 262144, 131072, 65536, 32768, 16384, 8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1):
+        tp_last_lines.append(f"execute if score #dx wl_tmp matches {step}.. in {NAMESPACE}:library at @s run tp @s ~{step} ~ ~")
+        tp_last_lines.append(f"execute if score #dx wl_tmp matches {step}.. run scoreboard players remove #dx wl_tmp {step}")
+        tp_last_lines.append(f"execute if score #dx wl_tmp matches ..-{step} in {NAMESPACE}:library at @s run tp @s ~-{step} ~ ~")
+        tp_last_lines.append(f"execute if score #dx wl_tmp matches ..-{step} run scoreboard players add #dx wl_tmp {step}")
+    for step in (524288, 262144, 131072, 65536, 32768, 16384, 8192, 4096, 2048, 1024, 512, 256, 128, 64, 32, 16, 8, 4, 2, 1):
+        tp_last_lines.append(f"execute if score #dz wl_tmp matches {step}.. in {NAMESPACE}:library at @s run tp @s ~ ~ ~{step}")
+        tp_last_lines.append(f"execute if score #dz wl_tmp matches {step}.. run scoreboard players remove #dz wl_tmp {step}")
+        tp_last_lines.append(f"execute if score #dz wl_tmp matches ..-{step} in {NAMESPACE}:library at @s run tp @s ~ ~ ~-{step}")
+        tp_last_lines.append(f"execute if score #dz wl_tmp matches ..-{step} run scoreboard players add #dz wl_tmp {step}")
+    tp_last_lines.append(f"execute in {NAMESPACE}:library at @s run function {NAMESPACE}:gen/update_around_player")
+    _write_fn(fn_root / "locate" / "tp_last.mcfunction", tp_last_lines)
 
     # -------------------------------------------------------------------------
     # 8. Convenient Creative Test Helper Functions
