@@ -7,6 +7,7 @@ import json
 import lzma
 import os
 import re
+import shutil
 import struct
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -139,9 +140,6 @@ BLOCK_TAGS = {
     "tr",
     "ul",
 }
-
-INLINE_SPACELESS_PREV = set("（【《「『“‘([{\u3000\n")
-INLINE_SPACELESS_NEXT = set("，。、；：！？）】》」』”’.,;:!?)]}\n")
 
 
 class ZimReader:
@@ -428,23 +426,8 @@ def prepare_tabs_and_collapsibles(soup: BeautifulSoup, root: Tag) -> None:
 
 
 def _append_inline(chunks: list[str], piece: str) -> None:
-    if not piece:
-        return
-    if not chunks:
+    if piece:
         chunks.append(piece)
-        return
-    prev = chunks[-1]
-    if prev[-1].isspace() or piece[0].isspace():
-        chunks.append(piece)
-        return
-    if prev[-1] in INLINE_SPACELESS_PREV or piece[0] in INLINE_SPACELESS_NEXT:
-        chunks.append(piece)
-        return
-    # Keep CJK characters joined cleanly across inline tag boundaries
-    if ord(prev[-1]) > 127 or ord(piece[0]) > 127:
-        chunks.append(piece)
-        return
-    chunks.append(piece)
 
 
 def _node_to_chunks(node: Any, in_pre: bool = False) -> list[str]:
@@ -902,201 +885,249 @@ def extract_all(
     report_json: Path = DEFAULT_REPORT_JSON,
     report_csv: Path = DEFAULT_REPORT_CSV,
 ) -> dict[str, Any]:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for stale in out_dir.glob("*.txt"):
-        stale.unlink()
+    if not zim_path.exists():
+        raise FileNotFoundError(f"ZIM archive not found: {zim_path}")
 
-    with ZimReader(zim_path) as zr:
-        # 0. Load sitewide index & attribution override tables
-        cn_index_map = load_index_author_map(zr, "wanderers:the-index-cn")
-        tr_index_map = load_index_author_map(zr, "wanderers:the-index")
-        att_cn_map = load_attribution_map(zr, "attribution-metadata")
-        att_tr_map = load_attribution_map(zr, "attribution-metadata-translation")
+    staging_dir = out_dir.parent / f"{out_dir.name}.staging"
+    if staging_dir.exists():
+        shutil.rmtree(staging_dir)
+    staging_dir.mkdir(parents=True, exist_ok=True)
+    index_entries: dict[str, dict[str, Any]] = {}
 
-        # 1. Collect all wanderers: HTML pages grouped by base slug
-        groups: dict[str, list[tuple[str, tuple[Any, ...]]]] = defaultdict(list)
-        total_wanderers_entries = 0
-        redirect_entries = 0
-        ws = zr.find_prefix("C", WANDERERS_PREFIX)
-        i = ws
-        while i < zr.article_cnt:
-            entry = zr.read_entry(i)
-            url = entry[4]
-            if not url.startswith(WANDERERS_PREFIX):
-                break
-            total_wanderers_entries += 1
-            if entry[1].startswith("text/html"):
-                slug = url[len(WIKIDOT_PREFIX) :]
-                base_slug = slug.split("/")[0]
-                groups[base_slug].append((slug, entry))
-            elif entry[1] == "REDIRECT":
-                redirect_entries += 1
-            i += 1
+    try:
+        with ZimReader(zim_path) as zr:
+            # 0. Load sitewide index & attribution override tables
+            cn_index_map = load_index_author_map(zr, "wanderers:the-index-cn")
+            tr_index_map = load_index_author_map(zr, "wanderers:the-index")
+            att_cn_map = load_attribution_map(zr, "attribution-metadata")
+            att_tr_map = load_attribution_map(zr, "attribution-metadata-translation")
 
-        # 2. Preload wdfiles local--html/wanderers: blobs
-        wd_blobs: dict[str, list[str]] = defaultdict(list)
-        j = zr.find_prefix("C", WDFILES_HTML_PREFIX)
-        while j < zr.article_cnt:
-            entry = zr.read_entry(j)
-            url = entry[4]
-            if not url.startswith(WDFILES_HTML_PREFIX):
-                break
-            if entry[1].startswith("text/html") and entry[2] is not None and entry[3] is not None:
-                rest = url[len(WDFILES_HTML_PREFIX) :]
-                w_slug = "wanderers:" + rest.split("/")[0]
-                blob_html = zr.read_blob(entry[2], entry[3]).decode("utf-8", "replace")
-                wd_blobs[w_slug].append(blob_html)
-            j += 1
+            # 1. Collect all wanderers: HTML pages grouped by base slug
+            groups: dict[str, list[tuple[str, tuple[Any, ...]]]] = defaultdict(list)
+            total_wanderers_entries = 0
+            redirect_entries = 0
+            ws = zr.find_prefix("C", WANDERERS_PREFIX)
+            i = ws
+            while i < zr.article_cnt:
+                entry = zr.read_entry(i)
+                url = entry[4]
+                if not url.startswith(WANDERERS_PREFIX):
+                    break
+                total_wanderers_entries += 1
+                if entry[1].startswith("text/html"):
+                    slug = url[len(WIKIDOT_PREFIX) :]
+                    base_slug = slug.split("/")[0]
+                    groups[base_slug].append((slug, entry))
+                elif entry[1] == "REDIRECT":
+                    redirect_entries += 1
+                i += 1
 
-        records: list[dict[str, Any]] = []
-        status_counts: Counter[str] = Counter()
-        reason_counts: Counter[str] = Counter()
-        used_filenames: set[str] = set()
-        total_subpages_processed = 0
+            # 2. Preload wdfiles local--html/wanderers: blobs
+            wd_blobs: dict[str, list[str]] = defaultdict(list)
+            j = zr.find_prefix("C", WDFILES_HTML_PREFIX)
+            while j < zr.article_cnt:
+                entry = zr.read_entry(j)
+                url = entry[4]
+                if not url.startswith(WDFILES_HTML_PREFIX):
+                    break
+                if entry[1].startswith("text/html") and entry[2] is not None and entry[3] is not None:
+                    rest = url[len(WDFILES_HTML_PREFIX) :]
+                    w_slug = "wanderers:" + rest.split("/")[0]
+                    blob_html = zr.read_blob(entry[2], entry[3]).decode("utf-8", "replace")
+                    wd_blobs[w_slug].append(blob_html)
+                j += 1
 
-        for base_slug in sorted(groups.keys()):
-            items = sorted(groups[base_slug], key=lambda item: subpage_sort_key(item[0]))
-            total_subpages_processed += max(0, len(items) - 1)
+            records: list[dict[str, Any]] = []
+            status_counts: Counter[str] = Counter()
+            reason_counts: Counter[str] = Counter()
+            used_filenames: set[str] = set()
+            total_subpages_processed = 0
 
-            page_results: list[tuple[str, dict[str, Any]]] = []
-            for s_slug, entry in items:
-                raw_html = zr.read_blob(entry[2], entry[3]).decode("utf-8", "replace")
-                res = extract_page_metrics_and_text(raw_html, entry[5])
-                page_results.append((s_slug, res))
+            for base_slug in sorted(groups.keys()):
+                items = sorted(groups[base_slug], key=lambda item: subpage_sort_key(item[0]))
+                total_subpages_processed += max(0, len(items) - 1)
+                try:
+                    page_results: list[tuple[str, dict[str, Any]]] = []
+                    for s_slug, entry in items:
+                        raw_html = zr.read_blob(entry[2], entry[3]).decode("utf-8", "replace")
+                        res = extract_page_metrics_and_text(raw_html, entry[5])
+                        page_results.append((s_slug, res))
 
-            base_res = page_results[0][1]
-            title = base_res["title"] or base_slug
-            tags = base_res["tags"]
-            is_original, author, translator, author_source = resolve_attribution(
-                base_slug=base_slug,
-                tags=tags,
-                credit_authors=base_res["credit_authors"],
-                credit_translators=base_res["credit_translators"],
-                cn_index_map=cn_index_map,
-                tr_index_map=tr_index_map,
-                att_cn_map=att_cn_map,
-                att_tr_map=att_tr_map,
-            )
-            ifr_blobs = wd_blobs.get(base_slug, [])
-            ifr_count = len(ifr_blobs)
+                    base_res = page_results[0][1]
+                    title = base_res["title"] or base_slug
+                    tags = base_res["tags"]
+                    is_original, author, translator, author_source = resolve_attribution(
+                        base_slug=base_slug,
+                        tags=tags,
+                        credit_authors=base_res["credit_authors"],
+                        credit_translators=base_res["credit_translators"],
+                        cn_index_map=cn_index_map,
+                        tr_index_map=tr_index_map,
+                        att_cn_map=att_cn_map,
+                        att_tr_map=att_tr_map,
+                    )
+                    ifr_blobs = wd_blobs.get(base_slug, [])
+                    ifr_count = len(ifr_blobs)
 
-            # Deduplicate identical subpage bodies (e.g. /offset/0 == base)
-            merged_bodies: list[str] = []
-            seen_bodies: set[str] = set()
-            merged_subpages: list[str] = []
-            any_html_app_code = False
-            total_link_count = 0
-            total_non_link_chars = 0
+                    # Deduplicate identical subpage bodies (e.g. /offset/0 == base)
+                    merged_bodies: list[str] = []
+                    seen_bodies: set[str] = set()
+                    merged_subpages: list[str] = []
+                    any_html_app_code = False
+                    total_link_count = 0
+                    total_non_link_chars = 0
 
-            for s_slug, res in page_results:
-                any_html_app_code = any_html_app_code or res["has_html_app_code"]
-                total_link_count += res["link_count"]
-                total_non_link_chars += res["non_link_chars"]
-                body = res["text"]
-                if body and body.strip("- \n\t"):
-                    norm = re.sub(r"\s+", "", body)
-                    if norm and norm not in seen_bodies:
-                        seen_bodies.add(norm)
-                        merged_bodies.append(body)
-                if "/" in s_slug:
-                    merged_subpages.append(s_slug)
+                    for s_slug, res in page_results:
+                        any_html_app_code = any_html_app_code or res["has_html_app_code"]
+                        total_link_count += res["link_count"]
+                        total_non_link_chars += res["non_link_chars"]
+                        body = res["text"]
+                        if body and body.strip("- \n\t"):
+                            norm = re.sub(r"\s+", "", body)
+                            if norm and norm not in seen_bodies:
+                                seen_bodies.add(norm)
+                                merged_bodies.append(body)
+                        if "/" in s_slug:
+                            merged_subpages.append(s_slug)
 
-            static_text = "\n\n---\n\n".join(merged_bodies).strip()
-            static_text = re.sub(r"(?:\n\s*---\s*){2,}(?=\n|$)", "\n\n---", static_text)
-            static_text = re.sub(r"\n{3,}", "\n\n", static_text)
-            static_non_ws = len(re.sub(r"\s+", "", static_text))
+                    static_text = "\n\n---\n\n".join(merged_bodies).strip()
+                    static_text = re.sub(r"(?:\n\s*---\s*){2,}(?=\n|$)", "\n\n---", static_text)
+                    static_text = re.sub(r"\n{3,}", "\n\n", static_text)
+                    static_non_ws = len(re.sub(r"\s+", "", static_text))
 
-            status = "kept"
-            reason = "article"
-            final_text = static_text
+                    status = "kept"
+                    reason = "article"
+                    final_text = static_text
 
-            # Rule A: Non-article URLs and tags
-            if (
-                base_slug == "wanderers:_template"
-                or base_slug.startswith("wanderers:component:")
-                or base_slug.startswith("wanderers:shelf:")
-            ):
-                status = "skipped_non_article"
-                reason = "system_component_or_shelf_url"
-            elif any(t in NON_ARTICLE_TAGS for t in tags):
-                matched = sorted(t for t in tags if t in NON_ARTICLE_TAGS)
-                status = "skipped_non_article"
-                reason = "non_article_tag:" + ",".join(matched)
-            # Rule D1: Adult age-gate stub only
-            elif (
-                "掩藏页" in tags or "本文包含成人内容，可能并不适合所有读者" in static_text
-            ) and len(strip_adult_gate_notice(static_text)) < 80:
-                status = "skipped_empty"
-                reason = "adult_gate_stub_only"
-            # Rule C1: Embedded HTML/JS interactive app in .code with minimal prose
-            elif any_html_app_code and static_non_ws < 200:
-                status = "skipped_interactive"
-                reason = "interactive_html_app_code_dominant"
-            # Rule C2: wdfiles local--html embeds with minimal static prose
-            elif ifr_count > 0 and static_non_ws < 150:
-                is_interactive, ifr_text = extract_text_from_wdfiles_iframes(ifr_blobs)
-                if is_interactive:
-                    status = "skipped_interactive"
-                    reason = "interactive_iframe_minimal_text"
-                else:
-                    # Keep clean static header (dropping switch hint) + recovered iframe prose
-                    cleaned_intro = re.sub(
-                        r"点击各段落可切换文言/白话版本", "", static_text
-                    ).strip()
-                    if len(re.sub(r"\s+", "", cleaned_intro)) >= 10:
-                        final_text = f"{cleaned_intro}\n\n---\n\n{ifr_text}"
-                    else:
-                        final_text = ifr_text
-                    reason = "article_text_recovered_from_iframe"
-            # Rule A2: Link-directory / TOC-only stub
-            elif (
-                total_non_link_chars < 80
-                and total_link_count >= 5
-                and static_non_ws < 350
-            ):
-                status = "skipped_non_article"
-                reason = "link_index_or_toc_stub"
-            # Rule D2: Empty / image-only stub
-            elif static_non_ws < 15:
-                status = "skipped_empty"
-                reason = "empty_or_image_only"
+                    # Rule A: Non-article URLs and tags
+                    if (
+                        base_slug == "wanderers:_template"
+                        or base_slug.startswith("wanderers:component:")
+                        or base_slug.startswith("wanderers:shelf:")
+                    ):
+                        status = "skipped_non_article"
+                        reason = "system_component_or_shelf_url"
+                    elif any(t in NON_ARTICLE_TAGS for t in tags):
+                        matched = sorted(t for t in tags if t in NON_ARTICLE_TAGS)
+                        status = "skipped_non_article"
+                        reason = "non_article_tag:" + ",".join(matched)
+                    # Rule D1: Adult age-gate stub only
+                    elif (
+                        "掩藏页" in tags or "本文包含成人内容，可能并不适合所有读者" in static_text
+                    ) and len(strip_adult_gate_notice(static_text)) < 80:
+                        status = "skipped_empty"
+                        reason = "adult_gate_stub_only"
+                    # Rule C1: Embedded HTML/JS interactive app in .code with minimal prose
+                    elif any_html_app_code and static_non_ws < 200:
+                        status = "skipped_interactive"
+                        reason = "interactive_html_app_code_dominant"
+                    # Rule C2: wdfiles local--html embeds with minimal static prose
+                    elif ifr_count > 0 and static_non_ws < 150:
+                        is_interactive, ifr_text = extract_text_from_wdfiles_iframes(ifr_blobs)
+                        if is_interactive:
+                            status = "skipped_interactive"
+                            reason = "interactive_iframe_minimal_text"
+                        else:
+                            # Keep clean static header (dropping switch hint) + recovered iframe prose
+                            cleaned_intro = re.sub(
+                                r"点击各段落可切换文言/白话版本", "", static_text
+                            ).strip()
+                            if len(re.sub(r"\s+", "", cleaned_intro)) >= 10:
+                                final_text = f"{cleaned_intro}\n\n---\n\n{ifr_text}"
+                            else:
+                                final_text = ifr_text
+                            reason = "article_text_recovered_from_iframe"
+                    # Rule A2: Link-directory / TOC-only stub
+                    elif (
+                        total_non_link_chars < 80
+                        and total_link_count >= 5
+                        and static_non_ws < 350
+                    ):
+                        status = "skipped_non_article"
+                        reason = "link_index_or_toc_stub"
+                    # Rule D2: Empty / image-only stub
+                    elif static_non_ws < 15:
+                        status = "skipped_empty"
+                        reason = "empty_or_image_only"
 
-            final_chars = len(re.sub(r"\s+", "", final_text)) if status == "kept" else static_non_ws
-            out_file = ""
+                    final_chars = len(re.sub(r"\s+", "", final_text)) if status == "kept" else static_non_ws
+                    out_file = ""
 
-            if status == "kept":
-                fname = make_safe_filename(title, author, translator, base_slug)
-                if fname in used_filenames:
-                    stem, ext = os.path.splitext(fname)
-                    n = 2
-                    while f"{stem}_{n}{ext}" in used_filenames:
-                        n += 1
-                    fname = f"{stem}_{n}{ext}"
-                used_filenames.add(fname)
-                out_path = out_dir / fname
-                content = f"{title}\n\n{final_text}\n"
-                out_path.write_text(content, encoding="utf-8", newline="\n")
-                out_file = fname
+                    if status == "kept":
+                        fname = make_safe_filename(title, author, translator, base_slug)
+                        if fname in used_filenames:
+                            stem, ext = os.path.splitext(fname)
+                            n = 2
+                            while f"{stem}_{n}{ext}" in used_filenames:
+                                n += 1
+                            fname = f"{stem}_{n}{ext}"
+                        used_filenames.add(fname)
+                        out_path = staging_dir / fname
+                        content = f"{title}\n\n{final_text}\n"
+                        out_path.write_text(content, encoding="utf-8", newline="\n")
+                        out_file = fname
+                        display_author = author if author else (f"译-{translator}" if translator else "佚名")
+                        index_entries[fname] = {
+                            "base_slug": base_slug,
+                            "slug": base_slug.removeprefix("wanderers:"),
+                            "title": title,
+                            "author": author,
+                            "translator": translator,
+                            "display_author": display_author,
+                            "is_original": is_original,
+                        }
+                except Exception as exc:
+                    title = base_slug
+                    is_original = False
+                    author = ""
+                    translator = ""
+                    author_source = "error"
+                    status = "error"
+                    reason = f"exception:{type(exc).__name__}:{exc}"
+                    tags = []
+                    final_chars = 0
+                    ifr_count = 0
+                    merged_subpages = []
+                    out_file = ""
+                    print(f"[WARN] Failed extracting {base_slug}: {exc}")
 
-            status_counts[status] += 1
-            reason_counts[reason] += 1
-            records.append(
-                {
-                    "base_slug": base_slug,
-                    "title": title,
-                    "is_original": is_original,
-                    "author": author,
-                    "translator": translator,
-                    "author_source": author_source,
-                    "status": status,
-                    "reason": reason,
-                    "tags": tags,
-                    "char_count": final_chars,
-                    "iframe_count": ifr_count,
-                    "merged_subpages": merged_subpages,
-                    "output_file": out_file,
-                }
-            )
+                status_counts[status] += 1
+                reason_counts[reason] += 1
+                records.append(
+                    {
+                        "base_slug": base_slug,
+                        "title": title,
+                        "is_original": is_original,
+                        "author": author,
+                        "translator": translator,
+                        "author_source": author_source,
+                        "status": status,
+                        "reason": reason,
+                        "tags": tags,
+                        "char_count": final_chars,
+                        "iframe_count": ifr_count,
+                        "merged_subpages": merged_subpages,
+                        "output_file": out_file,
+                    }
+                )
+
+        (staging_dir / "index.json").write_text(
+            json.dumps(index_entries, ensure_ascii=False, indent=2) + "\n",
+            encoding="utf-8",
+        )
+    except Exception:
+        shutil.rmtree(staging_dir, ignore_errors=True)
+        raise
+
+    # Atomic swap of staging_dir -> out_dir only after full extraction succeeds!
+    backup_dir = out_dir.parent / f"{out_dir.name}.old"
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir)
+    if out_dir.exists():
+        os.replace(out_dir, backup_dir)
+    os.replace(staging_dir, out_dir)
+    if backup_dir.exists():
+        shutil.rmtree(backup_dir, ignore_errors=True)
 
     kept_records = [r for r in records if r["status"] == "kept"]
     author_stats = {
@@ -1127,12 +1158,15 @@ def extract_all(
         "author_stats": author_stats,
     }
 
-    report_json.write_text(
+    tmp_json = report_json.with_suffix(".json.tmp")
+    tmp_json.write_text(
         json.dumps({"summary": summary, "pages": records}, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+    os.replace(tmp_json, report_json)
 
-    with open(report_csv, "w", encoding="utf-8-sig", newline="") as cf:
+    tmp_csv = report_csv.with_suffix(".csv.tmp")
+    with open(tmp_csv, "w", encoding="utf-8-sig", newline="") as cf:
         writer = csv.DictWriter(
             cf,
             fieldnames=[
@@ -1157,6 +1191,7 @@ def extract_all(
             row["tags"] = "|".join(r["tags"])
             row["merged_subpages"] = "|".join(r["merged_subpages"])
             writer.writerow(row)
+    os.replace(tmp_csv, report_csv)
 
     return summary
 

@@ -32,7 +32,7 @@ HCX = 10
 HCZ = 10
 
 
-def _build_medium_hub_shell(name: str, seed: int, *, open_chasm_floor: bool = False) -> tuple[StructureBuilder, random.Random]:
+def build_medium_hub_shell(name: str, seed: int, *, open_chasm_floor: bool = False) -> tuple[StructureBuilder, random.Random]:
     """Build the shared 21x27x21 two-story perimeter shell, 8 Jigsaw archways, Floor 2 ring, and copper roof."""
     sb = StructureBuilder(HSX, HSY, HSZ, name=name)
     rng = random.Random(seed)
@@ -252,7 +252,7 @@ def _add_rolling_ladder_bay(sb: StructureBuilder, x_rail: int, z_rail: int, faci
 
 def build_spiral_stair_atrium() -> StructureBuilder:
     """21x27x21 Spiral Staircase & Rolling-Ladder Tower with 8 Jigsaw sockets."""
-    sb, _ = _build_medium_hub_shell("hubs/spiral_stair_atrium", seed=20261241)
+    sb, _ = build_medium_hub_shell("hubs/spiral_stair_atrium", seed=20261241)
 
     # 1. Central Illuminated Core Column (|dx|<=1, |dz|<=1, Y=2..24)
     for y in range(2, 25):
@@ -358,7 +358,7 @@ def build_spiral_stair_atrium() -> StructureBuilder:
 
 def build_suspension_bridge_chasm() -> StructureBuilder:
     """21x27x21 Suspension Bridges & Floating Reading Platforms Hub with 8 Jigsaw sockets."""
-    sb, _ = _build_medium_hub_shell("hubs/suspension_bridge_chasm", seed=20261242, open_chasm_floor=True)
+    sb, _ = build_medium_hub_shell("hubs/suspension_bridge_chasm", seed=20261242, open_chasm_floor=True)
 
     # 1. Floor 1 Crossed Arched Timber Suspension Bridges (N-S and E-W over the starlit abyss!)
     # Central octagonal timber hub platform (|dx|<=2, |dz|<=2, Y=2)
@@ -472,7 +472,7 @@ def build_suspension_bridge_chasm() -> StructureBuilder:
 
 def build_escher_inverted_vault() -> StructureBuilder:
     """21x27x21 Non-Euclidean Inverted Library & Gravity-Reversed Stairwell with 8 Jigsaw sockets."""
-    sb, rng = _build_medium_hub_shell("hubs/escher_inverted_vault", seed=20261243)
+    sb, rng = build_medium_hub_shell("hubs/escher_inverted_vault", seed=20261243)
 
     # 1. Upside-Down Ceiling Library (倒悬书架与倒置阅读厅, hanging from Y=23..24!)
     for dx in range(-5, 6):
@@ -587,7 +587,7 @@ def build_escher_inverted_vault() -> StructureBuilder:
 
 def build_reading_atrium() -> StructureBuilder:
     """21x27x21 Bustling Reading Atrium packed with 8 reading tables & 24 chairs across 2 floors."""
-    sb, _ = _build_medium_hub_shell("hubs/reading_atrium", seed=20261244)
+    sb, _ = build_medium_hub_shell("hubs/reading_atrium", seed=20261244)
 
     # 1. Floor 1 Cardinal Emerald Carpet Runners leading to a warm Central Librarian's Kiosk
     for r in range(2, 9):

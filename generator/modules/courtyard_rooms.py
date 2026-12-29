@@ -19,14 +19,10 @@ from __future__ import annotations
 import random
 
 from ..structure import StructureBuilder, make_written_book_nbt
-from .arch_caps import place_bookshelf_block
+from .arch_caps import place_bookshelf_block, place_chair
 
 ROOM_SIZE = 22
 ROOM_H = 13
-
-
-def _place_chair(sb: StructureBuilder, x: int, y: int, z: int, facing: str, wood: str = "dark_oak") -> None:
-    sb.set_block(x, y, z, f"minecraft:{wood}_stairs", {"facing": facing, "half": "bottom", "shape": "straight", "waterlogged": "false"})
 
 
 def _build_functional_room_shell(
@@ -119,9 +115,9 @@ def _build_room_single_office() -> StructureBuilder:
     sb.set_block(8, 3, 7, "minecraft:yellow_candle", {"candles": "2", "lit": "true", "waterlogged": "false"})
     sb.set_block(13, 3, 7, "minecraft:potted_fern")
     # Executive chair behind desk + 2 visitor chairs in front
-    _place_chair(sb, 10, 2, 6, "north")
-    _place_chair(sb, 9, 2, 10, "south", "spruce")
-    _place_chair(sb, 12, 2, 10, "south", "spruce")
+    place_chair(sb, 10, 2, 6, "north")
+    place_chair(sb, 9, 2, 10, "south", "spruce")
+    place_chair(sb, 12, 2, 10, "south", "spruce")
 
     # Private Lounge Corner (SW: x=3..6, z=14..18) with wool sofa & coffee table
     for x in (3, 4, 5):
@@ -167,7 +163,7 @@ def _build_room_quad_office() -> StructureBuilder:
             sb.set_block(qx + dx, 2, qz + (0 if sz > 0 else 3), "minecraft:dark_oak_planks")
         sb.set_block(qx + (0 if sx > 0 else 3), 2, qz + (1 if sz > 0 else 2), "minecraft:spruce_planks")
         # Desk chair + warm desk candle + flower pot
-        _place_chair(sb, qx + (2 if sx > 0 else 1), 2, qz + (1 if sz > 0 else 2), chair_face, "spruce")
+        place_chair(sb, qx + (2 if sx > 0 else 1), 2, qz + (1 if sz > 0 else 2), chair_face, "spruce")
         sb.set_block(qx + (3 if sx > 0 else 0), 3, qz + (0 if sz > 0 else 3), "minecraft:yellow_candle", {"candles": "2", "lit": "true", "waterlogged": "false"})
         sb.set_block(qx + (0 if sx > 0 else 3), 3, qz + (1 if sz > 0 else 2), "minecraft:potted_fern")
         # Personal filing barrel & mini bookshelf divider
@@ -215,8 +211,8 @@ def _build_room_dense_study() -> StructureBuilder:
                 elif x == tx0 + 2:
                     sb.set_block(x, 3, tz, "minecraft:lantern", {"hanging": "false", "waterlogged": "false"})
                 # Dense double-sided seating on every single column (north & south sides of every table!)
-                _place_chair(sb, x, 2, tz - 1, "north", "spruce")
-                _place_chair(sb, x, 2, tz + 1, "south", "spruce")
+                place_chair(sb, x, 2, tz - 1, "north", "spruce")
+                place_chair(sb, x, 2, tz + 1, "south", "spruce")
 
     # Quiet floor carpet runner along the central cross aisles
     for i in range(2, 20):
@@ -430,15 +426,6 @@ def _build_room_bridge_n() -> StructureBuilder:
     return sb
 
 
-def _rot_copy_bridge(src: StructureBuilder, rot_cw: int, name: str) -> StructureBuilder:
-    sx, sy, sz = src.sx, src.sy, src.sz
-    out_sx, out_sz = (sz, sx) if (rot_cw % 2 == 1) else (sx, sz)
-    dst = StructureBuilder(out_sx, sy, out_sz, name=name)
-    dst.paste_from(src, 0, 0, 0, rot_cw=rot_cw)
-    dst.auto_connect()
-    return dst
-
-
 def build_all_courtyard_rooms() -> dict[str, StructureBuilder]:
     bn = _build_room_bridge_n()
     return {
@@ -448,7 +435,7 @@ def build_all_courtyard_rooms() -> dict[str, StructureBuilder]:
         "courtyards/room_tea_house": _build_room_tea_house(),
         "courtyards/room_lecture_hall": _build_room_lecture_hall(),
         "courtyards/room_bridge_n": bn,
-        "courtyards/room_bridge_e": _rot_copy_bridge(bn, 1, "courtyards/room_bridge_e"),
-        "courtyards/room_bridge_s": _rot_copy_bridge(bn, 2, "courtyards/room_bridge_s"),
-        "courtyards/room_bridge_w": _rot_copy_bridge(bn, 3, "courtyards/room_bridge_w"),
+        "courtyards/room_bridge_e": bn.rotated_copy(1, "courtyards/room_bridge_e", replace_jigsaw_with=None),
+        "courtyards/room_bridge_s": bn.rotated_copy(2, "courtyards/room_bridge_s", replace_jigsaw_with=None),
+        "courtyards/room_bridge_w": bn.rotated_copy(3, "courtyards/room_bridge_w", replace_jigsaw_with=None),
     }

@@ -36,7 +36,7 @@ from .corridors import (
     build_ground_tjunction_corridor,
 )
 from .grand_reading_room import build_grand_reading_room
-from .macro_tiles import TILE_SIZE, _build_gallery_arm, _build_ground_arm
+from .macro_tiles import TILE_SIZE, build_gallery_arm, build_ground_arm
 from .medium_hubs import (
     build_escher_inverted_vault,
     build_reading_atrium,
@@ -50,15 +50,6 @@ from .normal_hubs_extra import (
     build_scriptorium_bindery,
     build_tea_room_lounge,
 )
-
-
-def _rot_copy(src: StructureBuilder, rot_cw: int, name: str, *, replace_jigsaw: str = "minecraft:green_carpet") -> StructureBuilder:
-    sx, sy, sz = src.sx, src.sy, src.sz
-    out_sx, out_sz = (sz, sx) if (rot_cw % 2 == 1) else (sx, sz)
-    dst = StructureBuilder(out_sx, sy, out_sz, name=name)
-    dst.paste_from(src, 0, 0, 0, rot_cw=rot_cw, replace_jigsaw_with=replace_jigsaw)
-    dst.auto_connect()
-    return dst
 
 
 def _build_f1_center_hub(mask: int, rng: random.Random) -> StructureBuilder:
@@ -198,7 +189,7 @@ def _build_f1_maze_tile(mask: int) -> StructureBuilder:
 
     reading = build_ground_reading_corridor()
     straight = build_ground_straight_corridor()
-    stub = _build_ground_arm(6, seed=8200 + mask)
+    stub = build_ground_arm(6, seed=8200 + mask)
 
     # Open arms reach flush to 0 and 46 (13-block Reading/Stacks + 6-block connector = 19 blocks each!)
     if mask & 1:  # North (z=0..18)
@@ -404,7 +395,7 @@ def _build_f2_maze_tile(mask: int) -> StructureBuilder:
     center = _build_f2_center_hub(mask, rng)
     tile.paste_from(center, 20, 0, 20, rot_cw=0, replace_jigsaw_with="minecraft:green_carpet")
 
-    arm = _build_gallery_arm(20, seed=8700 + mask)
+    arm = build_gallery_arm(20, seed=8700 + mask)
     if mask & 1:  # North (z=0..19)
         tile.paste_from(arm, 20, 0, 0, rot_cw=0)
     if mask & 4:  # South (z=27..46)
@@ -515,16 +506,16 @@ def build_all_maze_and_room_parts() -> dict[str, StructureBuilder]:
     out: dict[str, StructureBuilder] = {}
 
     # 1. Room Cores (jigsaws replaced by green_carpet so open arms or caps snap seamlessly!)
-    out["rooms/grand_hall_core"] = _rot_copy(build_grand_reading_room(secondary=True), 0, "rooms/grand_hall_core")
-    out["rooms/spiral_hub_core"] = _rot_copy(build_spiral_stair_atrium(), 0, "rooms/spiral_hub_core")
-    out["rooms/bridge_hub_core"] = _rot_copy(build_suspension_bridge_chasm(), 0, "rooms/bridge_hub_core")
-    out["rooms/escher_hub_core"] = _rot_copy(build_escher_inverted_vault(), 0, "rooms/escher_hub_core")
-    out["rooms/reading_hub_core"] = _rot_copy(build_reading_atrium(), 0, "rooms/reading_hub_core")
-    out["rooms/reception_hub_core"] = _rot_copy(build_library_reception(), 0, "rooms/reception_hub_core")
-    out["rooms/scriptorium_hub_core"] = _rot_copy(build_scriptorium_bindery(), 0, "rooms/scriptorium_hub_core")
-    out["rooms/orrery_hub_core"] = _rot_copy(build_cartography_orrery(), 0, "rooms/orrery_hub_core")
-    out["rooms/tea_hub_core"] = _rot_copy(build_tea_room_lounge(), 0, "rooms/tea_hub_core")
-    out["rooms/salon_hub_core"] = _rot_copy(build_bookshop_salon(), 0, "rooms/salon_hub_core")
+    out["rooms/grand_hall_core"] = build_grand_reading_room(secondary=True).rotated_copy(0, "rooms/grand_hall_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/spiral_hub_core"] = build_spiral_stair_atrium().rotated_copy(0, "rooms/spiral_hub_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/bridge_hub_core"] = build_suspension_bridge_chasm().rotated_copy(0, "rooms/bridge_hub_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/escher_hub_core"] = build_escher_inverted_vault().rotated_copy(0, "rooms/escher_hub_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/reading_hub_core"] = build_reading_atrium().rotated_copy(0, "rooms/reading_hub_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/reception_hub_core"] = build_library_reception().rotated_copy(0, "rooms/reception_hub_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/scriptorium_hub_core"] = build_scriptorium_bindery().rotated_copy(0, "rooms/scriptorium_hub_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/orrery_hub_core"] = build_cartography_orrery().rotated_copy(0, "rooms/orrery_hub_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/tea_hub_core"] = build_tea_room_lounge().rotated_copy(0, "rooms/tea_hub_core", replace_jigsaw_with="minecraft:green_carpet")
+    out["rooms/salon_hub_core"] = build_bookshop_salon().rotated_copy(0, "rooms/salon_hub_core", replace_jigsaw_with="minecraft:green_carpet")
 
     pn_core = StructureBuilder(9, 22, 9, name="rooms/portal_nexus_core")
     pn_core.paste_from(build_ground_crossroad_corridor(), 0, 0, 0, rot_cw=0, replace_jigsaw_with="minecraft:green_carpet")
@@ -533,25 +524,25 @@ def build_all_maze_and_room_parts() -> dict[str, StructureBuilder]:
     out["rooms/portal_nexus_core"] = pn_core
 
     # 2. Pre-Baked Cardinal Arms (all stamped `none none`!)
-    g6 = _build_ground_arm(6, seed=7001)
-    u6 = _build_gallery_arm(6, seed=7002)
+    g6 = build_ground_arm(6, seed=7001)
+    u6 = build_gallery_arm(6, seed=7002)
     g13_s = build_ground_straight_corridor()
     g13_r = build_ground_reading_corridor()
-    u13 = _build_gallery_arm(13, seed=7105)
-    u20 = _build_gallery_arm(20, seed=7205)
+    u13 = build_gallery_arm(13, seed=7105)
+    u20 = build_gallery_arm(20, seed=7205)
 
     for d_name, rot in (("n", 0), ("e", 1), ("s", 2), ("w", 3)):
-        out[f"arms/g6_{d_name}"] = _rot_copy(g6, rot, f"arms/g6_{d_name}")
-        out[f"arms/u6_{d_name}"] = _rot_copy(u6, rot, f"arms/u6_{d_name}")
+        out[f"arms/g6_{d_name}"] = g6.rotated_copy(rot, f"arms/g6_{d_name}", replace_jigsaw_with="minecraft:green_carpet")
+        out[f"arms/u6_{d_name}"] = u6.rotated_copy(rot, f"arms/u6_{d_name}", replace_jigsaw_with="minecraft:green_carpet")
         g13_src = g13_r if d_name in ("e", "w") else g13_s
-        out[f"arms/g13_{d_name}"] = _rot_copy(g13_src, rot, f"arms/g13_{d_name}")
-        out[f"arms/u13_{d_name}"] = _rot_copy(u13, rot, f"arms/u13_{d_name}")
-        out[f"arms/u20_{d_name}"] = _rot_copy(u20, rot, f"arms/u20_{d_name}")
+        out[f"arms/g13_{d_name}"] = g13_src.rotated_copy(rot, f"arms/g13_{d_name}", replace_jigsaw_with="minecraft:green_carpet")
+        out[f"arms/u13_{d_name}"] = u13.rotated_copy(rot, f"arms/u13_{d_name}", replace_jigsaw_with="minecraft:green_carpet")
+        out[f"arms/u20_{d_name}"] = u20.rotated_copy(rot, f"arms/u20_{d_name}", replace_jigsaw_with="minecraft:green_carpet")
 
     # Portal Nexus 19-block Ground Arms (N/S keep exact 4+4=8 `wl_way_slot` markers with `wl_side_west`/`wl_side_east`!)
     portal_hall = build_ground_portal_hall()
-    out["arms/g19_portal_n"] = _rot_copy(portal_hall, 0, "arms/g19_portal_n")
-    out["arms/g19_portal_s"] = _rot_copy(portal_hall, 0, "arms/g19_portal_s")
+    out["arms/g19_portal_n"] = portal_hall.rotated_copy(0, "arms/g19_portal_n", replace_jigsaw_with="minecraft:green_carpet")
+    out["arms/g19_portal_s"] = portal_hall.rotated_copy(0, "arms/g19_portal_s", replace_jigsaw_with="minecraft:green_carpet")
 
     g19_read_w = StructureBuilder(19, 11, 9, name="arms/g19_read_w")
     g19_read_w.paste_from(g13_r, 0, 0, 0, rot_cw=3, replace_jigsaw_with="minecraft:green_carpet")
@@ -570,9 +561,9 @@ def build_all_maze_and_room_parts() -> dict[str, StructureBuilder]:
     g_book = build_ground_arch_bookshelf_cap()
     u_cap = build_gallery_arch_alcove_cap()
     for d_name, rot in (("n", 0), ("e", 1), ("s", 2), ("w", 3)):
-        out[f"caps_baked/g_win_{d_name}"] = _rot_copy(g_win, rot, f"caps_baked/g_win_{d_name}")
-        out[f"caps_baked/g_book_{d_name}"] = _rot_copy(g_book, rot, f"caps_baked/g_book_{d_name}")
-        out[f"caps_baked/u_cap_{d_name}"] = _rot_copy(u_cap, rot, f"caps_baked/u_cap_{d_name}")
+        out[f"caps_baked/g_win_{d_name}"] = g_win.rotated_copy(rot, f"caps_baked/g_win_{d_name}", replace_jigsaw_with="minecraft:green_carpet")
+        out[f"caps_baked/g_book_{d_name}"] = g_book.rotated_copy(rot, f"caps_baked/g_book_{d_name}", replace_jigsaw_with="minecraft:green_carpet")
+        out[f"caps_baked/u_cap_{d_name}"] = u_cap.rotated_copy(rot, f"caps_baked/u_cap_{d_name}", replace_jigsaw_with="minecraft:green_carpet")
 
     # 4. All 15 Floor-1 Maze Templates + 2 S-Bends, and All 15 Floor-2 Aerial Skybridges + 2 Aerial S-Bends
     for mask in range(1, 16):
@@ -581,11 +572,11 @@ def build_all_maze_and_room_parts() -> dict[str, StructureBuilder]:
 
     f1_s_ns = _build_f1_sbend_ns()
     out["maze/f1_m05_s"] = f1_s_ns
-    out["maze/f1_m10_s"] = _rot_copy(f1_s_ns, 1, "maze/f1_m10_s")
+    out["maze/f1_m10_s"] = f1_s_ns.rotated_copy(1, "maze/f1_m10_s", replace_jigsaw_with="minecraft:green_carpet")
 
     f2_s_ns = _build_f2_sbend_ns()
     out["maze/f2_m05_s"] = f2_s_ns
-    out["maze/f2_m10_s"] = _rot_copy(f2_s_ns, 1, "maze/f2_m10_s")
+    out["maze/f2_m10_s"] = f2_s_ns.rotated_copy(1, "maze/f2_m10_s", replace_jigsaw_with="minecraft:green_carpet")
 
     out["maze/stair_hatch"] = _build_stair_hatch()
     return out

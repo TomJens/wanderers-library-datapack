@@ -14,7 +14,7 @@ import random
 
 from ..structure import StructureBuilder, make_written_book_nbt
 from .arch_caps import place_bookshelf_block
-from .medium_hubs import HCX, HCZ, HSX, HSY, _build_medium_hub_shell
+from .medium_hubs import HCX, HCZ, HSX, HSY, build_medium_hub_shell
 
 
 def _add_corner_stair_link(sb: StructureBuilder, side_x: int, side_z: int) -> None:
@@ -34,7 +34,7 @@ def _add_corner_stair_link(sb: StructureBuilder, side_x: int, side_z: int) -> No
 
 def build_library_reception() -> StructureBuilder:
     """21x27x21 Medium Hub: Grand Library Reception Desk & Card-Catalog Atrium."""
-    sb, rng = _build_medium_hub_shell("hubs/library_reception", 30101)
+    sb, rng = build_medium_hub_shell("hubs/library_reception", 30101)
 
     # Grand golden-inlaid reception carpet & floor star
     for dx in range(-4, 5):
@@ -113,7 +113,7 @@ def build_library_reception() -> StructureBuilder:
 
 def build_scriptorium_bindery() -> StructureBuilder:
     """21x27x21 Medium Hub: Scriptorium & Bindery — scribing desks, cutters, alchemy ink vats & drying racks."""
-    sb, rng = _build_medium_hub_shell("hubs/scriptorium_bindery", 30102)
+    sb, rng = build_medium_hub_shell("hubs/scriptorium_bindery", 30102)
 
     # Central Parchment & Ink Workbench Island (HCX-2..HCX+2, HCZ-2..HCZ+2)
     # Ink vats (cauldrons), alchemy ink stands (brewing_stands), and paper cutters (stonecutters & looms)!
@@ -174,7 +174,7 @@ def build_scriptorium_bindery() -> StructureBuilder:
 
 def build_cartography_orrery() -> StructureBuilder:
     """21x27x21 Medium Hub: Cartography & Celestial Orrery Room — giant suspended metallic Armillary Sphere!"""
-    sb, rng = _build_medium_hub_shell("hubs/cartography_orrery", 30103, open_chasm_floor=True)
+    sb, rng = build_medium_hub_shell("hubs/cartography_orrery", 30103, open_chasm_floor=True)
 
     # Starlit obsidian & lapis celestial compass rose floor (radius 5)
     for dx in range(-5, 6):
@@ -239,7 +239,7 @@ def build_cartography_orrery() -> StructureBuilder:
 
 def build_tea_room_lounge() -> StructureBuilder:
     """21x27x21 Medium Hub: Tea Room & Traveler Lounge — hearth fireplace, wool beanbag sofas & low tea tables!"""
-    sb, rng = _build_medium_hub_shell("hubs/tea_room_lounge", 30104)
+    sb, rng = build_medium_hub_shell("hubs/tea_room_lounge", 30104)
 
     # Warm Hearth Fireplace built into the NW interior pier (safe enclosed campfire, zero fire spread!)
     fx, fz = HCX - 5, HCZ - 5
@@ -312,7 +312,7 @@ def build_tea_room_lounge() -> StructureBuilder:
 
 def build_bookshop_salon() -> StructureBuilder:
     """21x27x21 Medium Hub: Bookshop Salon & Tiered Lecture Amphitheater with Wool Beanbag Seating!"""
-    sb, rng = _build_medium_hub_shell("hubs/bookshop_salon", 30105)
+    sb, rng = build_medium_hub_shell("hubs/bookshop_salon", 30105)
 
     # North Raised Speaker Stage (x=HCX-4..HCX+4, z=HCZ-6..HCZ-3, elevated at Y=2)
     for x in range(HCX - 4, HCX + 5):

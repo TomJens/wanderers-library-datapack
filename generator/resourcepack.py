@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import struct
 import zipfile
 import zlib
@@ -163,6 +164,8 @@ def _generate_orange_overlay_sheet(
 
 def export_resourcepack(out_dir: Path, zip_path: Path | None = None) -> None:
     """Export the lightweight MC 1.20.1 companion resource pack for animated orange Way portals."""
+    if out_dir.exists():
+        shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "pack.mcmeta").write_text(
         json.dumps(
@@ -227,6 +230,7 @@ def export_resourcepack(out_dir: Path, zip_path: Path | None = None) -> None:
             {
                 "textures": {
                     "portal": f"{NAMESPACE}:block/orange_portal",
+                    "particle": f"{NAMESPACE}:block/orange_portal",
                 },
                 "elements": [
                     {

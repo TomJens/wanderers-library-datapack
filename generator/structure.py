@@ -7,7 +7,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from .nbt import (
     Byte,
@@ -23,6 +23,7 @@ from .nbt import (
     TAG_STRING,
     Tag,
     read_nbt,
+    unwrap,
     write_nbt,
 )
 
@@ -378,6 +379,7 @@ NON_FULL_CONNECT_BLOCKS: frozenset[str] = frozenset({
     "minecraft:air",
     "minecraft:cave_air",
     "minecraft:structure_void",
+    "minecraft:light",
     "minecraft:lantern",
     "minecraft:soul_lantern",
     "minecraft:chain",
@@ -451,6 +453,8 @@ def rotate_props_cw(props: dict[str, str], steps: int) -> dict[str, str]:
     out = dict(props)
     if "facing" in out and out["facing"] in CW_DIR:
         out["facing"] = rotate_dir_cw(out["facing"], steps)
+    if "rotation" in out and out["rotation"].isdigit():
+        out["rotation"] = str((int(out["rotation"]) + 4 * steps) % 16)
     if "axis" in out and out["axis"] in ("x", "z") and (steps % 2 == 1):
         out["axis"] = "z" if out["axis"] == "x" else "x"
     if "orientation" in out:
@@ -462,15 +466,17 @@ def rotate_props_cw(props: dict[str, str], steps: int) -> dict[str, str]:
             out["orientation"] = f"{front}_{top}"
     if any(k in props for k in ("north", "east", "south", "west")):
         for d in ("north", "east", "south", "west"):
+            out.pop(d, None)
+        for d in ("north", "east", "south", "west"):
             if d in props:
                 out[rotate_dir_cw(d, steps)] = props[d]
     return out
 
 
 def _is_full_solid_for_connect(name: str, props: dict[str, str]) -> bool:
-    if name in NON_FULL_CONNECT_BLOCKS:
+    if name in NON_FULL_CONNECT_BLOCKS or name.startswith("minecraft:potted_"):
         return False
-    if name.endswith(("_carpet", "_trapdoor", "_slab", "_stairs", "_fence", "_wall", "_pane")):
+    if name.endswith(("_carpet", "_trapdoor", "_slab", "_stairs", "_fence", "_wall", "_pane", "_banner", "_wall_banner", "_leaves")):
         if name.endswith("_slab") and props.get("type") == "double":
             return True
         return False
@@ -556,6 +562,7 @@ class StructureBuilder:
         rot_cw: int = 0,
         replace_jigsaw_with: str | None = "minecraft:air",
         copy_entities: bool = True,
+        strict: bool = True,
     ) -> None:
         """Stamp another StructureBuilder into this canvas at (ox, oy, oz) with optional 90-deg CW rotation."""
         steps = rot_cw % 4
@@ -568,9 +575,31 @@ class StructureBuilder:
                 cur_sx, cur_sz = cur_sz, cur_sx
             tx, ty, tz = ox + rx, oy + by, oz + rz
             if not self.in_bounds(tx, ty, tz):
+                if strict:
+                    raise IndexError(
+                        f"paste_from('{other.name}' -> '{self.name}') pos {(tx, ty, tz)} out of bounds {(self.sx, self.sy, self.sz)}"
+                    )
                 continue
-            if entry.name == "minecraft:jigsaw" and replace_jigsaw_with is not None:
-                self.set_block(tx, ty, tz, replace_jigsaw_with)
+            if entry.name == "minecraft:jigsaw":
+                if replace_jigsaw_with is not None:
+                    self.set_block(tx, ty, tz, replace_jigsaw_with)
+                elif entry.nbt is not None:
+                    rprops = rotate_props_cw(entry.props_dict(), steps)
+                    nv = unwrap(entry.nbt)
+                    self.set_jigsaw(
+                        tx,
+                        ty,
+                        tz,
+                        rprops.get("orientation", "north_up"),
+                        name=str(nv.get("name", "")),
+                        target=str(nv.get("target", "")),
+                        pool=str(nv.get("pool", "minecraft:empty")),
+                        final_state=str(nv.get("final_state", "minecraft:air")),
+                        joint=str(nv.get("joint", "aligned")),
+                    )
+                else:
+                    rprops = rotate_props_cw(entry.props_dict(), steps)
+                    self.set_block(tx, ty, tz, entry.name, rprops, nbt=entry.nbt)
             else:
                 rprops = rotate_props_cw(entry.props_dict(), steps)
                 self.set_block(tx, ty, tz, entry.name, rprops, nbt=entry.nbt)
@@ -584,6 +613,46 @@ class StructureBuilder:
                     bpx, bpz = cur_sz - 1 - bpz, bpx
                     cur_sx, cur_sz = cur_sz, cur_sx
                 self.add_entity(ox + ex, oy + ey, oz + ez, (ox + bpx, oy + bpy, oz + bpz), ent["nbt"])
+
+    def iter_blocks(self) -> Iterator[tuple[tuple[int, int, int], BlockEntry]]:
+        """Yield `(pos, BlockEntry)` pairs without exposing internal storage directly."""
+        return iter(self._blocks.items())
+
+    def set_block_nbt(self, pos: tuple[int, int, int], nbt: Tag | None) -> None:
+        """Update the NBT compound attached to an existing block at `pos`."""
+        entry = self._blocks.get(pos)
+        if entry is None:
+            raise KeyError(f"No block at {pos} in '{self.name}'")
+        self._blocks[pos] = BlockEntry(entry.name, entry.props, nbt)
+
+    def swap_block_preserving_props(self, x: int, y: int, z: int, new_block: str) -> None:
+        """Replace the block ID at `(x, y, z)` while keeping existing blockstate properties intact."""
+        cell = self._blocks.get((x, y, z))
+        props = dict(cell.props) if (cell is not None and cell.props) else None
+        self.set_block(x, y, z, new_block, props)
+
+    def rotated_copy(
+        self,
+        rot_cw: int,
+        name: str,
+        *,
+        replace_jigsaw_with: str | None = "minecraft:air",
+        copy_entities: bool = True,
+    ) -> "StructureBuilder":
+        """Create a cleanly pre-rotated StructureBuilder copy with auto-connected fences/panes/walls."""
+        out_sx, out_sz = (self.sz, self.sx) if (rot_cw % 2 == 1) else (self.sx, self.sz)
+        dst = StructureBuilder(out_sx, self.sy, out_sz, name=name)
+        dst.paste_from(
+            self,
+            0,
+            0,
+            0,
+            rot_cw=rot_cw,
+            replace_jigsaw_with=replace_jigsaw_with,
+            copy_entities=copy_entities,
+        )
+        dst.auto_connect()
+        return dst
 
     def in_bounds(self, x: int, y: int, z: int) -> bool:
         return 0 <= x < self.sx and 0 <= y < self.sy and 0 <= z < self.sz
@@ -710,45 +779,25 @@ class StructureBuilder:
         exact connection states in the .nbt prevents disconnected fences, panes, and walls.
         """
         snapshot = dict(self._blocks)
+        horiz_dirs = ("north", "south", "east", "west")
+
         for (x, y, z), entry in snapshot.items():
             name = entry.name
             props = entry.props_dict()
+            is_fence = name.endswith("_fence")
+            is_pane_or_bars = name.endswith("_stained_glass_pane") or name == "minecraft:iron_bars"
+            is_wall = name.endswith("_wall")
+            if not (is_fence or is_pane_or_bars or is_wall):
+                continue
 
-            if name.endswith("_fence"):
-                for d, (vx, vy, vz) in (("north", (0, 0, -1)), ("south", (0, 0, 1)), ("east", (1, 0, 0)), ("west", (-1, 0, 0))):
-                    nb = snapshot.get((x + vx, y + vy, z + vz))
-                    connected = False
-                    if nb is not None:
-                        if nb.name.endswith("_fence") or _is_full_solid_for_connect(nb.name, nb.props_dict()):
-                            connected = True
-                    props[d] = "true" if connected else "false"
-                props.setdefault("waterlogged", "false")
-                self.set_block(x, y, z, name, props, nbt=entry.nbt)
-
-            elif name.endswith("_stained_glass_pane") or name == "minecraft:iron_bars":
-                for d, (vx, vy, vz) in (("north", (0, 0, -1)), ("south", (0, 0, 1)), ("east", (1, 0, 0)), ("west", (-1, 0, 0))):
-                    nb = snapshot.get((x + vx, y + vy, z + vz))
-                    connected = False
-                    if nb is not None:
-                        if (
-                            nb.name.endswith("_stained_glass_pane")
-                            or nb.name == "minecraft:iron_bars"
-                            or nb.name.endswith("_stained_glass")
-                            or nb.name == "minecraft:tinted_glass"
-                            or _is_full_solid_for_connect(nb.name, nb.props_dict())
-                        ):
-                            connected = True
-                    props[d] = "true" if connected else "false"
-                props.setdefault("waterlogged", "false")
-                self.set_block(x, y, z, name, props, nbt=entry.nbt)
-
-            elif name.endswith("_wall"):
+            if is_wall:
                 above = snapshot.get((x, y + 1, z))
                 above_solid = above is not None and (
                     above.name.endswith("_wall") or _is_full_solid_for_connect(above.name, above.props_dict())
                 )
                 conn_dirs: list[str] = []
-                for d, (vx, vy, vz) in (("north", (0, 0, -1)), ("south", (0, 0, 1)), ("east", (1, 0, 0)), ("west", (-1, 0, 0))):
+                for d in horiz_dirs:
+                    vx, vy, vz = DIR_VEC[d]
                     nb = snapshot.get((x + vx, y + vy, z + vz))
                     if nb is not None and (nb.name.endswith("_wall") or _is_full_solid_for_connect(nb.name, nb.props_dict())):
                         props[d] = "tall" if above_solid else "low"
@@ -757,10 +806,29 @@ class StructureBuilder:
                         props[d] = "none"
                 straight_ns = set(conn_dirs) == {"north", "south"}
                 straight_ew = set(conn_dirs) == {"east", "west"}
-                has_post_above = above is not None and above.name in ("minecraft:lantern", "minecraft:soul_lantern", "minecraft:end_rod")
+                has_post_above = above is not None and (
+                    above.name.endswith("_wall")
+                    or above.name in ("minecraft:lantern", "minecraft:soul_lantern", "minecraft:end_rod")
+                )
                 props["up"] = "true" if (has_post_above or not (straight_ns or straight_ew)) else "false"
-                props.setdefault("waterlogged", "false")
-                self.set_block(x, y, z, name, props, nbt=entry.nbt)
+            else:
+                for d in horiz_dirs:
+                    vx, vy, vz = DIR_VEC[d]
+                    nb = snapshot.get((x + vx, y + vy, z + vz))
+                    connected = False
+                    if nb is not None:
+                        if is_fence:
+                            connected = nb.name.endswith("_fence") or _is_full_solid_for_connect(nb.name, nb.props_dict())
+                        else:
+                            connected = (
+                                nb.name.endswith(("_stained_glass_pane", "_stained_glass", "_wall"))
+                                or nb.name in ("minecraft:iron_bars", "minecraft:tinted_glass")
+                                or _is_full_solid_for_connect(nb.name, nb.props_dict())
+                            )
+                    props[d] = "true" if connected else "false"
+
+            props.setdefault("waterlogged", "false")
+            self.set_block(x, y, z, name, props, nbt=entry.nbt)
 
     def to_nbt(self) -> Tag:
         """Serialize structure into a valid Minecraft 1.20.1 Structure Template NBT Compound."""
@@ -813,47 +881,46 @@ class StructureBuilder:
     def from_nbt(cls, path: str | Path, name: str = "structure") -> "StructureBuilder":
         """Load a Minecraft 1.20.1 .nbt Structure Template into a StructureBuilder."""
         _, root = read_nbt(path)
-        sx, sy, sz = [int(t.value) for t in root.value["size"].value[1]]
+        data = unwrap(root)
+        sx, sy, sz = (int(v) for v in data["size"])
         sb = cls(sx, sy, sz, name=name)
 
         palette: list[tuple[str, dict[str, str]]] = []
-        for entry in root.value["palette"].value[1]:
-            bname = str(entry.value["Name"].value)
-            props: dict[str, str] = {}
-            if "Properties" in entry.value:
-                for k, v in entry.value["Properties"].value.items():
-                    props[str(k)] = str(v.value)
+        for entry in data["palette"]:
+            bname = str(entry["Name"])
+            props = {str(k): str(v) for k, v in entry.get("Properties", {}).items()}
             palette.append((bname, props))
 
-        for blk in root.value["blocks"].value[1]:
-            bx, by, bz = [int(t.value) for t in blk.value["pos"].value[1]]
-            bname, props = palette[int(blk.value["state"].value)]
-            bnbt = blk.value.get("nbt")
+        raw_blocks = root.value["blocks"].value[1]
+        for blk_dict, blk_tag in zip(data["blocks"], raw_blocks):
+            bx, by, bz = (int(v) for v in blk_dict["pos"])
+            bname, props = palette[int(blk_dict["state"])]
+            bnbt = blk_tag.value.get("nbt")
             if bname == "minecraft:jigsaw" and bnbt is not None:
-                nv = bnbt.value
+                nv = blk_dict.get("nbt", {})
                 sb.set_jigsaw(
                     bx,
                     by,
                     bz,
                     props.get("orientation", "north_up"),
-                    name=str(nv["name"].value),
-                    target=str(nv["target"].value),
-                    pool=str(nv["pool"].value),
-                    final_state=str(nv["final_state"].value),
-                    joint=str(nv.get("joint", String("aligned")).value),
+                    name=str(nv.get("name", "")),
+                    target=str(nv.get("target", "")),
+                    pool=str(nv.get("pool", "minecraft:empty")),
+                    final_state=str(nv.get("final_state", "minecraft:air")),
+                    joint=str(nv.get("joint", "aligned")),
                 )
             else:
                 sb.set_block(bx, by, bz, bname, props or None, nbt=bnbt)
 
-        if "entities" in root.value:
-            for ent in root.value["entities"].value[1]:
-                epos = [float(t.value) for t in ent.value["pos"].value[1]]
-                ebpos = [int(t.value) for t in ent.value["blockPos"].value[1]]
-                sb.entities.append({
-                    "pos": (epos[0], epos[1], epos[2]),
-                    "blockPos": (ebpos[0], ebpos[1], ebpos[2]),
-                    "nbt": ent.value["nbt"],
-                })
+        raw_entities = root.value["entities"].value[1] if "entities" in root.value else []
+        for ent_dict, ent_tag in zip(data.get("entities", []), raw_entities):
+            epos = [float(v) for v in ent_dict["pos"]]
+            ebpos = [int(v) for v in ent_dict["blockPos"]]
+            sb.entities.append({
+                "pos": (epos[0], epos[1], epos[2]),
+                "blockPos": (ebpos[0], ebpos[1], ebpos[2]),
+                "nbt": ent_tag.value["nbt"],
+            })
         return sb
 
     def export_compact_json(self) -> dict[str, Any]:

@@ -36,27 +36,6 @@ M_PROP_HANG = {"age": "4", "hanging": "true", "stage": "0", "waterlogged": "fals
 M_PROP_STAND = {"age": "0", "hanging": "false", "stage": "0", "waterlogged": "false"}
 
 
-def _rot_copy(
-    src: StructureBuilder,
-    rot_cw: int,
-    name: str,
-    *,
-    replace_jigsaw: str | None = "minecraft:moss_carpet",
-) -> StructureBuilder:
-    sx, sy, sz = src.sx, src.sy, src.sz
-    out_sx, out_sz = (sz, sx) if (rot_cw % 2 == 1) else (sx, sz)
-    dst = StructureBuilder(out_sx, sy, out_sz, name=name)
-    dst.paste_from(src, 0, 0, 0, rot_cw=rot_cw, replace_jigsaw_with=replace_jigsaw)
-    dst.auto_connect()
-    return dst
-
-
-def _swap_preserving_props(sb: StructureBuilder, x: int, y: int, z: int, new_block: str) -> None:
-    cell = sb._blocks.get((x, y, z))
-    props = dict(cell.props) if (cell is not None and cell.props) else None
-    sb.set_block(x, y, z, new_block, props)
-
-
 def _vine_props(face: str) -> dict[str, str]:
     d = {"north": "false", "east": "false", "south": "false", "west": "false", "up": "false"}
     d[face] = "true"
@@ -1016,7 +995,7 @@ def _apply_natural_overgrowth_ground_gradient(sb: StructureBuilder, mid: int) ->
             sb.set_block(0, wy, z, wblk, props)
             sb.set_block(8, wy, z, wblk, props)
         for sx, sy, sblk in stair_pattern.get(d, ()):
-            _swap_preserving_props(sb, sx, sy, z, sblk)
+            sb.swap_block_preserving_props(sx, sy, z, sblk)
         # Creeping vines & hanging leaves encroaching into the Normal Library corridor!
         if d == 1:
             _place_hanging_leaf_propagule(sb, 4, 8, z, with_propagule=True)
@@ -1060,7 +1039,7 @@ def _apply_natural_overgrowth_gallery_gradient(sb: StructureBuilder, mid: int) -
             sb.set_block(0, wy, z, wblk, props)
             sb.set_block(6, wy, z, wblk, props)
         for sx, sy, sblk in stair_pattern.get(d, ()):
-            _swap_preserving_props(sb, sx, sy, z, sblk)
+            sb.swap_block_preserving_props(sx, sy, z, sblk)
         if d == 1:
             _place_hanging_leaf_propagule(sb, 3, 7, z, with_propagule=True)
             sb.set_block(1, 4, z, "minecraft:vine", _vine_props("west"))
@@ -1085,7 +1064,10 @@ def _build_undercroft_transition_ground_arm(length: int, seed: int) -> Structure
                 for y in range(2, 6):
                     if z == mid - 1 and y in (3, 5):
                         sb.set_block(1, y, z, "minecraft:mangrove_roots", M_ROOT)
-                        sb.set_block(7, y, z, "minecraft:mangrove_leaves", M_LEAF)
+                        if y == 5:
+                            sb.set_block(7, y, z, "minecraft:mangrove_roots", M_ROOT)
+                        else:
+                            sb.set_block(7, y, z, "minecraft:mangrove_leaves", M_LEAF)
                     else:
                         place_bookshelf_block(sb, 1, y, z, "east", rng)
                         place_bookshelf_block(sb, 7, y, z, "west", rng)
@@ -1102,6 +1084,8 @@ def _build_undercroft_transition_ground_arm(length: int, seed: int) -> Structure
                         sb.set_block(1, y, z, "minecraft:mangrove_roots", M_ROOT)
                     if rng.random() < 0.72:
                         place_bookshelf_block(sb, 7, y, z, "west", rng)
+                    elif z == mid and y in (4, 5):
+                        sb.set_block(7, y, z, "minecraft:mangrove_roots", M_ROOT)
                     else:
                         sb.set_block(7, y, z, "minecraft:mangrove_leaves", M_LEAF)
                 if z == mid:
@@ -1198,12 +1182,12 @@ def build_all_undercroft() -> dict[str, StructureBuilder]:
     out["undercroft/forgotten_archive_vault"] = h_vault
     out["undercroft/sunken_reading_hall"] = h_sunken
 
-    out["rooms/uc_grand_hall_core"] = _rot_copy(grand, 0, "rooms/uc_grand_hall_core")
-    out["rooms/uc_flooded_core"] = _rot_copy(h_flooded, 0, "rooms/uc_flooded_core")
-    out["rooms/uc_ruin_core"] = _rot_copy(h_ruin, 0, "rooms/uc_ruin_core")
-    out["rooms/uc_nursery_core"] = _rot_copy(h_nursery, 0, "rooms/uc_nursery_core")
-    out["rooms/uc_vault_core"] = _rot_copy(h_vault, 0, "rooms/uc_vault_core")
-    out["rooms/uc_sunken_core"] = _rot_copy(h_sunken, 0, "rooms/uc_sunken_core")
+    out["rooms/uc_grand_hall_core"] = grand.rotated_copy(0, "rooms/uc_grand_hall_core", replace_jigsaw_with="minecraft:moss_carpet")
+    out["rooms/uc_flooded_core"] = h_flooded.rotated_copy(0, "rooms/uc_flooded_core", replace_jigsaw_with="minecraft:moss_carpet")
+    out["rooms/uc_ruin_core"] = h_ruin.rotated_copy(0, "rooms/uc_ruin_core", replace_jigsaw_with="minecraft:moss_carpet")
+    out["rooms/uc_nursery_core"] = h_nursery.rotated_copy(0, "rooms/uc_nursery_core", replace_jigsaw_with="minecraft:moss_carpet")
+    out["rooms/uc_vault_core"] = h_vault.rotated_copy(0, "rooms/uc_vault_core", replace_jigsaw_with="minecraft:moss_carpet")
+    out["rooms/uc_sunken_core"] = h_sunken.rotated_copy(0, "rooms/uc_sunken_core", replace_jigsaw_with="minecraft:moss_carpet")
     out["rooms/undercroft_vault_core"] = _build_undercroft_vault_core()
 
     # Pre-baked 4-way Undercroft Arms, Natural Overgrowth Transition Arms, and Caps (ALL stamped `none none`!)
@@ -1223,19 +1207,19 @@ def build_all_undercroft() -> dict[str, StructureBuilder]:
     uu_cap = _build_undercroft_gallery_cap()
 
     for d_name, rot in (("n", 0), ("e", 1), ("s", 2), ("w", 3)):
-        out[f"arms/uc_g6_{d_name}"] = _rot_copy(ug6, rot, f"arms/uc_g6_{d_name}")
-        out[f"arms/uc_u6_{d_name}"] = _rot_copy(uu6, rot, f"arms/uc_u6_{d_name}")
-        out[f"arms/uc_g13_{d_name}"] = _rot_copy(ug13, rot, f"arms/uc_g13_{d_name}")
-        out[f"arms/uc_u13_{d_name}"] = _rot_copy(uu13, rot, f"arms/uc_u13_{d_name}")
-        out[f"arms/uc_g19_{d_name}"] = _rot_copy(ug19, rot, f"arms/uc_g19_{d_name}")
-        out[f"arms/uc_u20_{d_name}"] = _rot_copy(uu20, rot, f"arms/uc_u20_{d_name}")
+        out[f"arms/uc_g6_{d_name}"] = ug6.rotated_copy(rot, f"arms/uc_g6_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"arms/uc_u6_{d_name}"] = uu6.rotated_copy(rot, f"arms/uc_u6_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"arms/uc_g13_{d_name}"] = ug13.rotated_copy(rot, f"arms/uc_g13_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"arms/uc_u13_{d_name}"] = uu13.rotated_copy(rot, f"arms/uc_u13_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"arms/uc_g19_{d_name}"] = ug19.rotated_copy(rot, f"arms/uc_g19_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"arms/uc_u20_{d_name}"] = uu20.rotated_copy(rot, f"arms/uc_u20_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
 
-        out[f"arms/uc_trans_g13_{d_name}"] = _rot_copy(utg13, rot, f"arms/uc_trans_g13_{d_name}")
-        out[f"arms/uc_trans_u13_{d_name}"] = _rot_copy(utu13, rot, f"arms/uc_trans_u13_{d_name}")
-        out[f"arms/uc_trans_g19_{d_name}"] = _rot_copy(utg19, rot, f"arms/uc_trans_g19_{d_name}")
-        out[f"arms/uc_trans_u20_{d_name}"] = _rot_copy(utu20, rot, f"arms/uc_trans_u20_{d_name}")
+        out[f"arms/uc_trans_g13_{d_name}"] = utg13.rotated_copy(rot, f"arms/uc_trans_g13_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"arms/uc_trans_u13_{d_name}"] = utu13.rotated_copy(rot, f"arms/uc_trans_u13_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"arms/uc_trans_g19_{d_name}"] = utg19.rotated_copy(rot, f"arms/uc_trans_g19_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"arms/uc_trans_u20_{d_name}"] = utu20.rotated_copy(rot, f"arms/uc_trans_u20_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
 
-        out[f"caps_baked/uc_g_cap_{d_name}"] = _rot_copy(ug_cap, rot, f"caps_baked/uc_g_cap_{d_name}")
-        out[f"caps_baked/uc_u_cap_{d_name}"] = _rot_copy(uu_cap, rot, f"caps_baked/uc_u_cap_{d_name}")
+        out[f"caps_baked/uc_g_cap_{d_name}"] = ug_cap.rotated_copy(rot, f"caps_baked/uc_g_cap_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
+        out[f"caps_baked/uc_u_cap_{d_name}"] = uu_cap.rotated_copy(rot, f"caps_baked/uc_u_cap_{d_name}", replace_jigsaw_with="minecraft:moss_carpet")
 
     return out

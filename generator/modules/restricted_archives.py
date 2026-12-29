@@ -27,15 +27,6 @@ from .arch_caps import (
 from .medium_hubs import HCX, HCZ, HSX as HUB_SIZE, HSY as HUB_H
 
 
-def _rot_copy(src: StructureBuilder, rot_cw: int, name: str, *, replace_jigsaw: str | None = "minecraft:red_carpet") -> StructureBuilder:
-    sx, sy, sz = src.sx, src.sy, src.sz
-    out_sx, out_sz = (sz, sx) if (rot_cw % 2 == 1) else (sx, sz)
-    dst = StructureBuilder(out_sx, sy, out_sz, name=name)
-    dst.paste_from(src, 0, 0, 0, rot_cw=rot_cw, replace_jigsaw_with=replace_jigsaw)
-    dst.auto_connect()
-    return dst
-
-
 def _carve_restricted_ground_slice(sb: StructureBuilder, cx: int, y0: int, z: int, *, carpet: str = "minecraft:red_carpet") -> None:
     """Draw one 9x11 cross-section slice of a Restricted Archive Ground Corridor."""
     for dx in range(-4, 5):
@@ -525,13 +516,6 @@ def _build_restricted_gallery_arm(length: int, seed: int) -> StructureBuilder:
     return sb
 
 
-def _swap_preserving_props(sb: StructureBuilder, x: int, y: int, z: int, new_block: str) -> None:
-    """Replace block name at (x, y, z) while preserving its existing blockstate properties (e.g. stairs facing/half)."""
-    cell = sb._blocks.get((x, y, z))
-    props = dict(cell.props) if (cell is not None and cell.props) else None
-    sb.set_block(x, y, z, new_block, props)
-
-
 def _apply_ground_transition_gradient(sb: StructureBuilder, length: int, seam_z: int) -> None:
     """Apply organic blackstone/deepslate dithering gradient outward from `seam_z` into the Normal side (z < seam_z).
 
@@ -576,7 +560,7 @@ def _apply_ground_transition_gradient(sb: StructureBuilder, length: int, seam_z:
             sb.set_block(0, wy, z, wblk)
             sb.set_block(8, wy, z, wblk)
         for sx, sy in stair_pattern.get(d, ()):
-            _swap_preserving_props(sb, sx, sy, z, "minecraft:polished_blackstone_brick_stairs")
+            sb.swap_block_preserving_props(sx, sy, z, "minecraft:polished_blackstone_brick_stairs")
         if d in (1, 3):
             sb.set_block(4, 9, z, "minecraft:chiseled_polished_blackstone")
 
@@ -622,7 +606,7 @@ def _apply_gallery_transition_gradient(sb: StructureBuilder, mid: int) -> None:
             sb.set_block(0, wy, z, wblk)
             sb.set_block(6, wy, z, wblk)
         for sx, sy in stair_pattern.get(d, ()):
-            _swap_preserving_props(sb, sx, sy, z, "minecraft:polished_blackstone_brick_stairs")
+            sb.swap_block_preserving_props(sx, sy, z, "minecraft:polished_blackstone_brick_stairs")
 
 
 def _build_transition_ground_arm(length: int, seed: int) -> StructureBuilder:
@@ -765,10 +749,10 @@ def build_all_restricted_archives() -> dict[str, StructureBuilder]:
     out["restricted/mechanism_chamber"] = h_mech
     out["restricted/chains_iron_storage"] = h_chains
 
-    out["rooms/rest_prison_core"] = _rot_copy(h_prison, 0, "rooms/rest_prison_core")
-    out["rooms/rest_guard_core"] = _rot_copy(h_guard, 0, "rooms/rest_guard_core")
-    out["rooms/rest_mech_core"] = _rot_copy(h_mech, 0, "rooms/rest_mech_core")
-    out["rooms/rest_chains_core"] = _rot_copy(h_chains, 0, "rooms/rest_chains_core")
+    out["rooms/rest_prison_core"] = h_prison.rotated_copy(0, "rooms/rest_prison_core", replace_jigsaw_with="minecraft:red_carpet")
+    out["rooms/rest_guard_core"] = h_guard.rotated_copy(0, "rooms/rest_guard_core", replace_jigsaw_with="minecraft:red_carpet")
+    out["rooms/rest_mech_core"] = h_mech.rotated_copy(0, "rooms/rest_mech_core", replace_jigsaw_with="minecraft:red_carpet")
+    out["rooms/rest_chains_core"] = h_chains.rotated_copy(0, "rooms/rest_chains_core", replace_jigsaw_with="minecraft:red_carpet")
     out["rooms/restricted_vault_core"] = _build_restricted_vault_core()
 
     # Pre-baked 4-way Full Restricted Arms & Style-Transition Checkpoint Arms (ALL stamped `none none`!)
@@ -786,17 +770,17 @@ def build_all_restricted_archives() -> dict[str, StructureBuilder]:
     ru_cap = _build_restricted_gallery_cap()
 
     for d_name, rot in (("n", 0), ("e", 1), ("s", 2), ("w", 3)):
-        out[f"arms/rest_g13_{d_name}"] = _rot_copy(rg13, rot, f"arms/rest_g13_{d_name}")
-        out[f"arms/rest_u13_{d_name}"] = _rot_copy(ru13, rot, f"arms/rest_u13_{d_name}")
-        out[f"arms/rest_g19_{d_name}"] = _rot_copy(rg19, rot, f"arms/rest_g19_{d_name}")
-        out[f"arms/rest_u20_{d_name}"] = _rot_copy(ru20, rot, f"arms/rest_u20_{d_name}")
+        out[f"arms/rest_g13_{d_name}"] = rg13.rotated_copy(rot, f"arms/rest_g13_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
+        out[f"arms/rest_u13_{d_name}"] = ru13.rotated_copy(rot, f"arms/rest_u13_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
+        out[f"arms/rest_g19_{d_name}"] = rg19.rotated_copy(rot, f"arms/rest_g19_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
+        out[f"arms/rest_u20_{d_name}"] = ru20.rotated_copy(rot, f"arms/rest_u20_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
 
-        out[f"arms/trans_g13_{d_name}"] = _rot_copy(tg13, rot, f"arms/trans_g13_{d_name}")
-        out[f"arms/trans_u13_{d_name}"] = _rot_copy(tu13, rot, f"arms/trans_u13_{d_name}")
-        out[f"arms/trans_g19_{d_name}"] = _rot_copy(tg19, rot, f"arms/trans_g19_{d_name}")
-        out[f"arms/trans_u20_{d_name}"] = _rot_copy(tu20, rot, f"arms/trans_u20_{d_name}")
+        out[f"arms/trans_g13_{d_name}"] = tg13.rotated_copy(rot, f"arms/trans_g13_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
+        out[f"arms/trans_u13_{d_name}"] = tu13.rotated_copy(rot, f"arms/trans_u13_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
+        out[f"arms/trans_g19_{d_name}"] = tg19.rotated_copy(rot, f"arms/trans_g19_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
+        out[f"arms/trans_u20_{d_name}"] = tu20.rotated_copy(rot, f"arms/trans_u20_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
 
-        out[f"caps_baked/rest_g_cap_{d_name}"] = _rot_copy(rg_cap, rot, f"caps_baked/rest_g_cap_{d_name}")
-        out[f"caps_baked/rest_u_cap_{d_name}"] = _rot_copy(ru_cap, rot, f"caps_baked/rest_u_cap_{d_name}")
+        out[f"caps_baked/rest_g_cap_{d_name}"] = rg_cap.rotated_copy(rot, f"caps_baked/rest_g_cap_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
+        out[f"caps_baked/rest_u_cap_{d_name}"] = ru_cap.rotated_copy(rot, f"caps_baked/rest_u_cap_{d_name}", replace_jigsaw_with="minecraft:red_carpet")
 
     return out

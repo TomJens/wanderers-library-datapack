@@ -38,7 +38,7 @@ TILE_SIZE = 47
 TC = 23
 
 
-def _build_ground_arm(length: int, seed: int) -> StructureBuilder:
+def build_ground_arm(length: int, seed: int) -> StructureBuilder:
     """Build a 9 x 11 x length Ground Stacks Corridor arm (open on both Z ends, no Jigsaw)."""
     sb = StructureBuilder(9, 11, length, name=f"_tmp_garm_{length}")
     rng = random.Random(seed)
@@ -74,7 +74,7 @@ def _build_ground_arm(length: int, seed: int) -> StructureBuilder:
     return sb
 
 
-def _build_gallery_arm(length: int, seed: int) -> StructureBuilder:
+def build_gallery_arm(length: int, seed: int) -> StructureBuilder:
     """Build a 7 x 11 x length Upper Gallery Skybridge arm overlooking the mystic twilight void."""
     sb = StructureBuilder(7, 11, length, name=f"_tmp_uarm_{length}")
     rng = random.Random(seed)
@@ -107,7 +107,7 @@ def _build_gallery_arm(length: int, seed: int) -> StructureBuilder:
 
 def _attach_4_gallery_arms(tile: StructureBuilder, arm_len: int, seed: int) -> None:
     """Attach 4 symmetrical Upper Gallery Skybridge arms (N, E, S, W) reaching edges 0 and 46."""
-    arm = _build_gallery_arm(arm_len, seed)
+    arm = build_gallery_arm(arm_len, seed)
     # North: x=20..26, z=0..arm_len-1
     tile.paste_from(arm, 20, 11, 0, rot_cw=0)
     # South: x=20..26, z=47-arm_len..46
@@ -124,7 +124,7 @@ def build_grand_hall_tile() -> StructureBuilder:
     hall = build_grand_reading_room(secondary=True)
     tile.paste_from(hall, 6, 0, 6, rot_cw=0, replace_jigsaw_with="minecraft:green_carpet")
 
-    garm = _build_ground_arm(6, seed=7001)
+    garm = build_ground_arm(6, seed=7001)
     tile.paste_from(garm, 19, 0, 0, rot_cw=0)
     tile.paste_from(garm, 19, 0, 41, rot_cw=2)
     tile.paste_from(garm, 0, 0, 19, rot_cw=3)
@@ -135,7 +135,7 @@ def build_grand_hall_tile() -> StructureBuilder:
     return tile
 
 
-def _build_medium_hub_tile(name: str, hub: StructureBuilder, *, all_reading: bool = False, seed: int = 7100) -> StructureBuilder:
+def build_medium_hub_tile(name: str, hub: StructureBuilder, *, all_reading: bool = False, seed: int = 7100) -> StructureBuilder:
     """47x27x47 Macro-Tile: 21x27x21 Medium Hub centered + four 13-block double-decker corridor arms."""
     tile = StructureBuilder(TILE_SIZE, 27, TILE_SIZE, name=name)
     tile.paste_from(hub, 13, 0, 13, rot_cw=0, replace_jigsaw_with="minecraft:green_carpet")
@@ -157,19 +157,19 @@ def _build_medium_hub_tile(name: str, hub: StructureBuilder, *, all_reading: boo
 
 
 def build_spiral_hub_tile() -> StructureBuilder:
-    return _build_medium_hub_tile("tiles/spiral_hub_tile", build_spiral_stair_atrium(), seed=7101)
+    return build_medium_hub_tile("tiles/spiral_hub_tile", build_spiral_stair_atrium(), seed=7101)
 
 
 def build_bridge_hub_tile() -> StructureBuilder:
-    return _build_medium_hub_tile("tiles/bridge_hub_tile", build_suspension_bridge_chasm(), seed=7102)
+    return build_medium_hub_tile("tiles/bridge_hub_tile", build_suspension_bridge_chasm(), seed=7102)
 
 
 def build_escher_hub_tile() -> StructureBuilder:
-    return _build_medium_hub_tile("tiles/escher_hub_tile", build_escher_inverted_vault(), seed=7103)
+    return build_medium_hub_tile("tiles/escher_hub_tile", build_escher_inverted_vault(), seed=7103)
 
 
 def build_reading_hub_tile() -> StructureBuilder:
-    return _build_medium_hub_tile("tiles/reading_hub_tile", build_reading_atrium(), all_reading=True, seed=7104)
+    return build_medium_hub_tile("tiles/reading_hub_tile", build_reading_atrium(), all_reading=True, seed=7104)
 
 
 def build_portal_nexus_tile() -> StructureBuilder:
@@ -192,7 +192,7 @@ def build_portal_nexus_tile() -> StructureBuilder:
 
     # West (x=0..18) & East (x=28..46): 13-block Reading Corridors + 6-block stacks connectors
     reading = build_ground_reading_corridor()
-    stub = _build_ground_arm(6, seed=7201)
+    stub = build_ground_arm(6, seed=7201)
     tile.paste_from(reading, 0, 0, 19, rot_cw=3, replace_jigsaw_with="minecraft:green_carpet")
     tile.paste_from(stub, 13, 0, 19, rot_cw=3)
     tile.paste_from(stub, 28, 0, 19, rot_cw=1)
@@ -213,7 +213,7 @@ def build_stacks_grid_tile() -> StructureBuilder:
 
     reading = build_ground_reading_corridor()
     straight = build_ground_straight_corridor()
-    stub = _build_ground_arm(6, seed=7301)
+    stub = build_ground_arm(6, seed=7301)
 
     # North & South: Reading Corridors (13) + stacks stub (6)
     tile.paste_from(reading, 19, 0, 0, rot_cw=0, replace_jigsaw_with="minecraft:green_carpet")

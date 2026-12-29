@@ -22,6 +22,7 @@ from .arch_caps import (
     carve_gallery_arch_slice,
     carve_ground_arch_slice,
     place_bookshelf_block,
+    place_chair,
 )
 
 SX, SY, SZ = 35, 39, 35
@@ -41,10 +42,6 @@ def _is_shell_oct(dx: int, dz: int) -> bool:
 def _oct_dist(dx: int, dz: int) -> float:
     ax, az = abs(dx), abs(dz)
     return max(float(ax), float(az), (ax + az) / math.sqrt(2.0))
-
-
-def _place_chair(sb: StructureBuilder, x: int, y: int, z: int, facing: str, wood: str = "dark_oak") -> None:
-    sb.set_block(x, y, z, f"minecraft:{wood}_stairs", {"facing": facing, "half": "bottom", "shape": "straight", "waterlogged": "false"})
 
 
 def build_librarians_outpost() -> StructureBuilder:
@@ -143,8 +140,8 @@ def build_librarians_outpost() -> StructureBuilder:
     sb.set_block(CX + 2, 3, CZ - 1, "minecraft:hopper", {"enabled": "true", "facing": "down"})
     sb.set_block(CX + 2, 2, CZ + 1, "minecraft:barrel", {"facing": "up", "open": "false"})
     sb.set_block(CX + 2, 3, CZ + 1, "minecraft:hopper", {"enabled": "true", "facing": "down"})
-    _place_chair(sb, CX, 2, CZ - 2, "south")
-    _place_chair(sb, CX, 2, CZ + 2, "north")
+    place_chair(sb, CX, 2, CZ - 2, "south")
+    place_chair(sb, CX, 2, CZ + 2, "north")
 
     # 5. DOCENT DUTY QUARTERS (馆员值班室) in NW (-11..-6, -11..-6) & SE (+6..+11, +6..+11) Ground Bays!
     for sign, office_facing in ((-1, "south"), (1, "north")):
@@ -169,7 +166,7 @@ def build_librarians_outpost() -> StructureBuilder:
         sb.set_block(ox0, 3, oz0, "minecraft:lantern", {"hanging": "false", "waterlogged": "false"})
         sb.set_block(ox0 + sign, 2, oz0, "minecraft:cartography_table" if sign < 0 else "minecraft:barrel")
         sb.set_block(ox0, 2, oz0 + sign, "minecraft:brewing_stand" if sign < 0 else "minecraft:chest")
-        _place_chair(sb, ox0 - sign, 2, oz0, "east" if sign < 0 else "west", "spruce")
+        place_chair(sb, ox0 - sign, 2, oz0, "east" if sign < 0 else "west", "spruce")
         # Duty rest bunk (cyan & white wool)
         sb.set_block(ox0 + sign, 2, oz0 - sign, "minecraft:cyan_wool")
         sb.set_block(ox0 + sign, 2, oz0 - sign * 2 if abs(oz0 - sign * 2 - oz0) <= 1 else oz0 + sign, "minecraft:white_wool")

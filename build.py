@@ -18,7 +18,10 @@ change to refresh the single rolling `dist/wanderers_library_1.20.1_resourcepack
 from __future__ import annotations
 
 import argparse
+import os
+import re
 import shutil
+import zipfile
 from pathlib import Path
 
 from generator.datapack import export_datapack
@@ -27,7 +30,18 @@ from generator.resourcepack import export_resourcepack
 from generator.verify import render_ascii_views, verify_datapack
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_VERSION = "0.4.5"
+DEFAULT_VERSION = "0.4.6"
+SEMVER_RE = re.compile(r"^0\.\d+\.\d+$")
+
+
+def _zip_directory(src_dir: Path, zip_path: Path) -> None:
+    zip_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_zip = zip_path.with_suffix(".zip.tmp")
+    with zipfile.ZipFile(tmp_zip, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for file_path in sorted(src_dir.rglob("*")):
+            if file_path.is_file():
+                zf.write(file_path, file_path.relative_to(src_dir).as_posix())
+    os.replace(tmp_zip, zip_path)
 
 
 def main() -> None:
@@ -54,7 +68,11 @@ def main() -> None:
     )
     args = parser.parse_args()
     version = args.version.strip()
+    if not SEMVER_RE.match(version):
+        parser.error(f"Invalid version '{version}': expected 0.X.X format")
 
+    staging_dp = ROOT / "datapack" / ".staging"
+    staging_rp = ROOT / "resourcepack" / ".staging"
     latest_dir = ROOT / "datapack" / "wanderers_library_1_20_1"
     latest_zip = ROOT / "dist" / "wanderers_library_1.20.1_datapack.zip"
     backup_dir = ROOT / "datapack" / f"wanderers_library_1_20_1_{version}"
@@ -63,27 +81,46 @@ def main() -> None:
     rp_zip = ROOT / "dist" / "wanderers_library_1.20.1_resourcepack.zip"
     preview_html = ROOT / "preview" / "index.html"
 
-    # Clean rolling latest directory before exporting so removed files don't linger
-    if latest_dir.exists():
-        shutil.rmtree(latest_dir)
-    structures = export_datapack(latest_dir, zip_path=latest_zip, rebuild_books=args.rebuild_books)
+    # 1. Build into isolated staging dirs FIRST so verification failure NEVER leaves corrupt archives in dist/ or backup/!
+    if staging_dp.exists():
+        shutil.rmtree(staging_dp)
+    if staging_rp.exists():
+        shutil.rmtree(staging_rp)
 
-    # Export rolling companion Resource Pack only when requested or missing (never versioned!)
-    rp_updated = False
-    if args.update_rp or not rp_zip.exists() or not rp_dir.exists():
-        if rp_dir.exists():
-            shutil.rmtree(rp_dir)
-        export_resourcepack(rp_dir, zip_path=rp_zip)
-        rp_updated = True
+    need_rp = bool(args.update_rp or not rp_zip.exists() or not rp_dir.exists())
+    try:
+        structures = export_datapack(staging_dp, zip_path=None, rebuild_books=args.rebuild_books)
+        if need_rp:
+            export_resourcepack(staging_rp, zip_path=None)
+        rp_check_dir = staging_rp if need_rp else rp_dir
+        report = verify_datapack(staging_dp, resourcepack_dir=rp_check_dir)
 
-    # Write immutable versioned datapack backup (datapack only; resourcepack is rolling-only)
-    if backup_dir.exists():
-        shutil.rmtree(backup_dir)
-    shutil.copytree(latest_dir, backup_dir)
-    shutil.copy2(latest_zip, backup_zip)
+        # 2. Verification passed cleanly -> promote staging dirs & package archives atomically!
+        if latest_dir.exists():
+            shutil.rmtree(latest_dir)
+        os.replace(staging_dp, latest_dir)
+        _zip_directory(latest_dir, latest_zip)
 
-    generate_preview_html(structures, preview_html)
-    report = verify_datapack(latest_dir)
+        rp_updated = False
+        if need_rp:
+            if rp_dir.exists():
+                shutil.rmtree(rp_dir)
+            os.replace(staging_rp, rp_dir)
+            _zip_directory(rp_dir, rp_zip)
+            rp_updated = True
+
+        # Write versioned datapack backup (datapack only; resourcepack is rolling-only)
+        if backup_dir.exists():
+            shutil.rmtree(backup_dir)
+        shutil.copytree(latest_dir, backup_dir)
+        shutil.copy2(latest_zip, backup_zip)
+
+        generate_preview_html(structures, preview_html)
+    except Exception:
+        shutil.rmtree(staging_dp, ignore_errors=True)
+        shutil.rmtree(staging_rp, ignore_errors=True)
+        raise
+
     print("\n".join(report))
     print(f"[OK] Version:        {version}")
     print(f"[OK] Latest folder:  {latest_dir}")

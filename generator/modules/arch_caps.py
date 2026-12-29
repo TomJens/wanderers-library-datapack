@@ -32,6 +32,11 @@ def glazed_facing(u: int, v: int) -> str:
     return (("north", "east"), ("west", "south"))[v & 1][u & 1]
 
 
+def place_chair(sb: StructureBuilder, x: int, y: int, z: int, facing: str, wood: str = "dark_oak") -> None:
+    """Place a clean straight wooden stair chair facing `facing`."""
+    sb.set_block(x, y, z, f"minecraft:{wood}_stairs", {"facing": facing, "half": "bottom", "shape": "straight", "waterlogged": "false"})
+
+
 def place_bookshelf_block(
     sb: StructureBuilder,
     x: int,

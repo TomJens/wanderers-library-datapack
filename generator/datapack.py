@@ -56,7 +56,7 @@ from .modules.normal_hubs_extra import (
 )
 from .modules.restricted_archives import build_all_restricted_archives
 from .modules.undercroft import build_all_undercroft
-from .structure import BlockEntry, StructureBuilder
+from .structure import StructureBuilder
 
 NAMESPACE = "wanderers_library"
 PACK_FORMAT_1_20_1 = 15
@@ -107,8 +107,8 @@ def _apply_structure_overrides(out: dict[str, StructureBuilder]) -> None:
             out[room_key] = dst
 
     if "hubs/escher_inverted_vault" in direct_keys and "tiles/escher_hub_tile" not in direct_keys:
-        from .modules.macro_tiles import _build_medium_hub_tile
-        out["tiles/escher_hub_tile"] = _build_medium_hub_tile(
+        from .modules.macro_tiles import build_medium_hub_tile
+        out["tiles/escher_hub_tile"] = build_medium_hub_tile(
             "tiles/escher_hub_tile", out["hubs/escher_inverted_vault"], seed=7103
         )
 
@@ -127,7 +127,7 @@ def _resolve_container_loot_table(struct_key: str, block_name: str) -> str:
 def _apply_container_loot_tables(out: dict[str, StructureBuilder]) -> None:
     """Attach vanilla 1.20.1 LootTable NBT to every chest & barrel lacking explicit LootTable/Items."""
     for rel_key, sb in out.items():
-        for pos, entry in list(sb._blocks.items()):
+        for pos, entry in list(sb.iter_blocks()):
             if entry.name not in ("minecraft:chest", "minecraft:barrel"):
                 continue
             if entry.nbt is not None and isinstance(entry.nbt.value, dict):
@@ -141,7 +141,7 @@ def _apply_container_loot_tables(out: dict[str, StructureBuilder]) -> None:
                 "id": String(entry.name),
                 "LootTable": String(table_id),
             })
-            sb._blocks[pos] = BlockEntry(entry.name, entry.props, loot_nbt)
+            sb.set_block_nbt(pos, loot_nbt)
 
 
 def _write_json(path: Path, data: dict) -> None:
@@ -414,7 +414,7 @@ def export_datapack(
     )
 
     # 6. Export Infinite Void Dimension (`wanderers_library:library`), 47x47 Macro-Grid Generator,
-    # and Chiseled-Bookshelf + Nether Star Orange Way Portal mcfunctions!
+    # and Chiseled-Bookshelf + Heart of the Sea Orange Way Portal mcfunctions!
     export_dimension_and_portal_system(out_dir)
 
     # 7. Optional ready-to-drop .zip bundle
