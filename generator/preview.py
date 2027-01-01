@@ -582,9 +582,20 @@ MODULE_LABELS = {
     # 7. 宏网格房间核心
     "hall/librarians_outpost": "中央大厅变体·馆员岗哨与管理处",
     "hall/undercroft_grand_hall": "旧馆中央大厅·腐朽木构穹顶大厅",
+    "hall/modern_grand_hall": "现代馆中央大厅·纯白柱阵大阅览厅",
+    "modern/silent_study_pods": "玻璃静音自习舱",
+    "modern/catalog_terminal_hall": "检索终端与数字档案厅",
+    "modern/stepped_lecture_hall": "纯白阶梯报告与视听厅",
+    "modern/dishu_iconography_gallery": "《地书》符号艺术展厅",
     "rooms/grand_hall_core": "核心房·中央穹顶阅读大厅",
     "rooms/outpost_hall_core": "核心房·馆员岗哨与管理处",
     "rooms/uc_grand_hall_core": "旧馆核心房·腐朽木构中央大厅",
+    "rooms/mod_grand_hall_core": "现代馆核心房·纯白柱阵大阅览厅",
+    "rooms/mod_pods_core": "现代馆核心房·玻璃静音自习舱",
+    "rooms/mod_terminal_core": "现代馆核心房·检索终端与数字档案厅",
+    "rooms/mod_lecture_core": "现代馆核心房·纯白阶梯报告与视听厅",
+    "rooms/mod_gallery_core": "现代馆核心房·《地书》符号艺术展厅",
+    "rooms/modern_stacks_core": "现代馆核心房·全景玻璃十字书库岛",
     "courtyards/room_single_office": "中庭功能室·单人办公室",
     "courtyards/room_quad_office": "中庭功能室·四人办公室",
     "courtyards/room_dense_study": "中庭功能室·集中自习室与读书区",
@@ -713,6 +724,34 @@ def resolve_module_label(key: str) -> str:
         }
         return f"{tier_map[tier]}（{d_cn}）"
 
+    # 现代馆材质渐变过渡走廊 (arms/mod_trans_*)
+    if key.startswith("arms/mod_trans_"):
+        body = key[len("arms/mod_trans_"):]
+        tier, d = body.split("_", 1)
+        d_cn = _TRANS_DIR_CN[d]
+        tier_map = {
+            "g13": "现代馆底层材质渐变过渡廊·短段13格",
+            "g19": "现代馆底层材质渐变过渡廊·长段19格",
+            "u13": "现代馆二层材质渐变过渡桥·短段13格",
+            "u20": "现代馆二层材质渐变过渡桥·长段20格",
+        }
+        return f"{tier_map[tier]}（{d_cn}）"
+
+    # 现代馆全景白玻璃连廊 (arms/mod_*)
+    if key.startswith("arms/mod_"):
+        body = key[len("arms/mod_"):]
+        tier, d = body.split("_", 1)
+        d_cn = _DIR_CN[d]
+        tier_map = {
+            "g6": "现代馆大厅底层白玻璃廊臂·6格",
+            "u6": "现代馆大厅二层白玻璃廊桥·6格",
+            "g13": "现代馆底层全景白玻璃连廊·短段13格",
+            "g19": "现代馆底层全景白玻璃连廊·长段19格",
+            "u13": "现代馆二层全景白玻璃廊桥·短段13格",
+            "u20": "现代馆二层全景白玻璃廊桥·长段20格",
+        }
+        return f"{tier_map[tier]}（{d_cn}）"
+
     # 普通区定向连接臂 (arms/g6_*, u6_*, g13_*, u13_*, u20_*, g19_*)
     if key.startswith("arms/"):
         body = key[len("arms/"):]
@@ -748,6 +787,8 @@ def resolve_module_label(key: str) -> str:
             "rest_u_cap": "禁书二层封端·黑石红窗封门",
             "uc_g_cap": "旧馆底层封端·红树根封堵残墙",
             "uc_u_cap": "旧馆二层封端·残木藤蔓封门",
+            "mod_g_cap": "现代馆底层封端·全景白玻璃观景窗",
+            "mod_u_cap": "现代馆二层封端·全景白玻璃观景窗",
         }
         return f"{cap_map[prefix]}（{d_cn}）"
 
@@ -764,6 +805,8 @@ def _classify_module(key: str) -> tuple[int, str]:
         return (3, "禁书区中型结构")
     if key.startswith("undercroft/"):
         return (4, "被遗忘的旧馆·中型结构")
+    if key.startswith("modern/"):
+        return (5, "纯白翼区 / 现代馆")
     if key.startswith("courtyards/"):
         return (5, "植物中庭与栈桥")
     if key.startswith("arms/trans_") or key.startswith("arms/uc_trans_"):

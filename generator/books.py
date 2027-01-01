@@ -882,15 +882,18 @@ def apply_books_to_structures(
                     )
                     sb.set_block_nbt(pos, new_nbt)
                     fixed_updated += 1
-            elif props.get("has_book") == "true":
+            else:
                 fallback_nbt = make_written_book_nbt(
                     FALLBACK_LECTERN_TITLE,
                     FALLBACK_LECTERN_AUTHOR,
                     list(FALLBACK_LECTERN_PAGES),
                 )
-                sb.set_block_nbt(pos, fallback_nbt)
+                x, y, z = pos
+                if props.get("has_book") != "true":
+                    sb.set_block(x, y, z, entry.name, {**props, "has_book": "true"}, nbt=fallback_nbt)
+                else:
+                    sb.set_block_nbt(pos, fallback_nbt)
                 if not _has_book_slot_marker(sb, pos):
-                    x, y, z = pos
                     sb.add_entity(
                         x + 0.5,
                         y + 0.5,

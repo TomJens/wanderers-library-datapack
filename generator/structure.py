@@ -139,6 +139,7 @@ VALID_1_20_1_BLOCKS: frozenset[str] = frozenset({
     # Wood & Library furniture (1.20.1)
     "minecraft:dark_oak_planks",
     "minecraft:dark_oak_log",
+    "minecraft:birch_log",
     "minecraft:stripped_dark_oak_log",
     "minecraft:dark_oak_wood",
     "minecraft:stripped_dark_oak_wood",
@@ -257,6 +258,33 @@ VALID_1_20_1_BLOCKS: frozenset[str] = frozenset({
     "minecraft:orange_wool",
     "minecraft:white_wool",
     "minecraft:light_gray_wool",
+    "minecraft:white_concrete",
+    "minecraft:light_gray_concrete",
+    "minecraft:gray_concrete",
+    "minecraft:black_concrete",
+    "minecraft:quartz_block",
+    "minecraft:quartz_bricks",
+    "minecraft:smooth_quartz_stairs",
+    "minecraft:smooth_quartz_slab",
+    "minecraft:snow_block",
+    "minecraft:bone_block",
+    "minecraft:white_stained_glass",
+    "minecraft:white_stained_glass_pane",
+    "minecraft:light_gray_stained_glass",
+    "minecraft:light_gray_stained_glass_pane",
+    "minecraft:glass",
+    "minecraft:glass_pane",
+    "minecraft:light_gray_carpet",
+    # Modern details & signage (1.20.1 vanilla)
+    "minecraft:birch_sign",
+    "minecraft:birch_wall_sign",
+    "minecraft:birch_hanging_sign",
+    "minecraft:birch_wall_hanging_sign",
+    "minecraft:heavy_weighted_pressure_plate",
+    "minecraft:polished_blackstone_pressure_plate",
+    "minecraft:polished_blackstone_button",
+    "minecraft:potted_lily_of_the_valley",
+    "minecraft:potted_white_tulip",
     "minecraft:green_carpet",
     "minecraft:moss_carpet",
     "minecraft:yellow_carpet",
@@ -272,6 +300,7 @@ VALID_1_20_1_BLOCKS: frozenset[str] = frozenset({
     "minecraft:rooted_dirt",
     "minecraft:grass_block",
     "minecraft:podzol",
+    "minecraft:mycelium",
     "minecraft:water",
     "minecraft:lily_pad",
     "minecraft:azalea_leaves",
@@ -281,6 +310,7 @@ VALID_1_20_1_BLOCKS: frozenset[str] = frozenset({
     "minecraft:azalea",
     "minecraft:flowering_azalea",
     "minecraft:fern",
+    "minecraft:large_fern",
     "minecraft:spore_blossom",
     "minecraft:cave_vines",
     "minecraft:cave_vines_plant",
@@ -409,6 +439,11 @@ NON_FULL_CONNECT_BLOCKS: frozenset[str] = frozenset({
     "minecraft:ender_chest",
     "minecraft:dark_oak_button",
     "minecraft:dark_oak_pressure_plate",
+    "minecraft:heavy_weighted_pressure_plate",
+    "minecraft:polished_blackstone_pressure_plate",
+    "minecraft:polished_blackstone_button",
+    "minecraft:potted_lily_of_the_valley",
+    "minecraft:potted_white_tulip",
     "minecraft:red_candle",
     "minecraft:brewing_stand",
     "minecraft:stonecutter",
@@ -422,6 +457,7 @@ NON_FULL_CONNECT_BLOCKS: frozenset[str] = frozenset({
     "minecraft:azalea",
     "minecraft:flowering_azalea",
     "minecraft:fern",
+    "minecraft:large_fern",
     "minecraft:spore_blossom",
     "minecraft:cave_vines",
     "minecraft:cave_vines_plant",
@@ -476,6 +512,8 @@ def rotate_props_cw(props: dict[str, str], steps: int) -> dict[str, str]:
 def _is_full_solid_for_connect(name: str, props: dict[str, str]) -> bool:
     if name in NON_FULL_CONNECT_BLOCKS or name.startswith("minecraft:potted_"):
         return False
+    if name.endswith(("_sign", "_hanging_sign", "_pressure_plate", "_button")):
+        return False
     if name.endswith(("_carpet", "_trapdoor", "_slab", "_stairs", "_fence", "_wall", "_pane", "_banner", "_wall_banner", "_leaves")):
         if name.endswith("_slab") and props.get("type") == "double":
             return True
@@ -504,6 +542,59 @@ def make_written_book_nbt(title: str, author: str, pages: list[str]) -> Tag:
             }),
         }),
         "Page": Int(0),
+    })
+
+
+def _dishu_sign_messages(lines: list[str | list[dict]] | None, color: str) -> list[Tag]:
+    padded: list[str | list[dict]] = list(lines or [])
+    padded = padded[:4]
+    while len(padded) < 4:
+        padded.append("")
+    out: list[Tag] = []
+    for line in padded:
+        if isinstance(line, list):
+            payload: dict[str, Any] = {"text": "", "extra": line}
+        else:
+            payload = {"text": str(line), "font": "wanderers_library:dishu", "color": color}
+        out.append(String(json.dumps(payload, ensure_ascii=True)))
+    return out
+
+
+def make_dishu_sign_nbt(
+    front_lines: list[str | list[dict]],
+    back_lines: list[str | list[dict]] | None = None,
+    *,
+    hanging: bool = False,
+    color: str = "black",
+    glowing: bool = False,
+) -> Tag:
+    """Create a 1.20.1 sign (or hanging sign) block entity NBT with Dishu-font messages."""
+    front = Compound({
+        "has_glowing_text": Byte(1 if glowing else 0),
+        "color": String(color),
+        "messages": List(TAG_STRING, _dishu_sign_messages(front_lines, color)),
+    })
+    back = Compound({
+        "has_glowing_text": Byte(1 if glowing else 0),
+        "color": String(color),
+        "messages": List(TAG_STRING, _dishu_sign_messages(back_lines, color)),
+    })
+    return Compound({
+        "id": String("minecraft:hanging_sign" if hanging else "minecraft:sign"),
+        "is_waxed": Byte(1),
+        "front_text": front,
+        "back_text": back,
+    })
+
+
+def make_banner_nbt(patterns: list[tuple[int, str]]) -> Tag:
+    """Create a valid 1.20.1 banner block entity NBT with the given patterns."""
+    return Compound({
+        "id": String("minecraft:banner"),
+        "Patterns": List(
+            TAG_COMPOUND,
+            [Compound({"Color": Int(c), "Pattern": String(p)}) for c, p in patterns],
+        ),
     })
 
 
@@ -785,7 +876,7 @@ class StructureBuilder:
             name = entry.name
             props = entry.props_dict()
             is_fence = name.endswith("_fence")
-            is_pane_or_bars = name.endswith("_stained_glass_pane") or name == "minecraft:iron_bars"
+            is_pane_or_bars = name.endswith("_stained_glass_pane") or name in ("minecraft:iron_bars", "minecraft:glass_pane")
             is_wall = name.endswith("_wall")
             if not (is_fence or is_pane_or_bars or is_wall):
                 continue
@@ -822,7 +913,12 @@ class StructureBuilder:
                         else:
                             connected = (
                                 nb.name.endswith(("_stained_glass_pane", "_stained_glass", "_wall"))
-                                or nb.name in ("minecraft:iron_bars", "minecraft:tinted_glass")
+                                or nb.name in (
+                                    "minecraft:iron_bars",
+                                    "minecraft:tinted_glass",
+                                    "minecraft:glass",
+                                    "minecraft:glass_pane",
+                                )
                                 or _is_full_solid_for_connect(nb.name, nb.props_dict())
                             )
                     props[d] = "true" if connected else "false"

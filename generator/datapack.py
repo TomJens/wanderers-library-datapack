@@ -56,6 +56,7 @@ from .modules.normal_hubs_extra import (
 )
 from .modules.restricted_archives import build_all_restricted_archives
 from .modules.undercroft import build_all_undercroft
+from .modules.modern_wing import build_all_modern_wing
 from .structure import StructureBuilder
 
 NAMESPACE = "wanderers_library"
@@ -86,6 +87,11 @@ _DERIVED_ROOM_CORES: dict[str, tuple[str, str]] = {
     "undercroft/rotting_root_nursery": ("rooms/uc_nursery_core", "minecraft:moss_carpet"),
     "undercroft/forgotten_archive_vault": ("rooms/uc_vault_core", "minecraft:moss_carpet"),
     "undercroft/sunken_reading_hall": ("rooms/uc_sunken_core", "minecraft:moss_carpet"),
+    "hall/modern_grand_hall": ("rooms/mod_grand_hall_core", "minecraft:white_carpet"),
+    "modern/silent_study_pods": ("rooms/mod_pods_core", "minecraft:white_carpet"),
+    "modern/catalog_terminal_hall": ("rooms/mod_terminal_core", "minecraft:white_carpet"),
+    "modern/stepped_lecture_hall": ("rooms/mod_lecture_core", "minecraft:white_carpet"),
+    "modern/dishu_iconography_gallery": ("rooms/mod_gallery_core", "minecraft:white_carpet"),
 }
 
 
@@ -202,6 +208,7 @@ def build_all_structures(
     out.update(build_all_outpost_parts())
     out.update(build_all_restricted_archives())
     out.update(build_all_undercroft())
+    out.update(build_all_modern_wing())
     _apply_structure_overrides(out)
     books_config: dict | None = None
     if apply_book_config:

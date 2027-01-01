@@ -450,6 +450,8 @@ def verify_datapack(
         "minecraft:potted_oak_sapling",
         "minecraft:potted_bamboo",
         "minecraft:potted_mangrove_propagule",
+        "minecraft:potted_lily_of_the_valley",
+        "minecraft:potted_white_tulip",
         "minecraft:yellow_candle",
         "minecraft:green_candle",
         "minecraft:red_candle",
@@ -462,6 +464,8 @@ def verify_datapack(
         "minecraft:campfire",
         "minecraft:soul_campfire",
         "minecraft:dark_oak_pressure_plate",
+        "minecraft:heavy_weighted_pressure_plate",
+        "minecraft:polished_blackstone_pressure_plate",
         "minecraft:brown_mushroom",
         "minecraft:red_mushroom",
     }
@@ -534,7 +538,7 @@ def verify_datapack(
                     vx, vy, vz = DIR_VEC.get(props.get("facing", "north"), (0, 0, -1))
                     if not _is_full_attach_face(state_map.get((bx + vx, by + vy, bz + vz))):
                         errors.append(f"{tname}: detached wall bell ({att}) at {(bx, by, bz)}")
-            elif bname == "minecraft:dark_oak_button":
+            elif bname in ("minecraft:dark_oak_button", "minecraft:polished_blackstone_button"):
                 face = props.get("face", "wall")
                 if face == "floor" and _invalid_top_support(state_map.get((bx, by - 1, bz))):
                     errors.append(f"{tname}: detached floor button at {(bx, by, bz)}")
@@ -544,6 +548,14 @@ def verify_datapack(
                     vx, vy, vz = DIR_VEC[OPPOSITE_DIR[props.get("facing", "north")]]
                     if not _is_full_attach_face(state_map.get((bx + vx, by + vy, bz + vz))):
                         errors.append(f"{tname}: detached wall button at {(bx, by, bz)}")
+            elif bname.endswith(("_wall_sign", "_wall_banner")):
+                vx, vy, vz = DIR_VEC[OPPOSITE_DIR[props.get("facing", "north")]]
+                if not _is_full_attach_face(state_map.get((bx + vx, by + vy, bz + vz))):
+                    errors.append(f"{tname}: detached {bname} at {(bx, by, bz)}")
+            elif bname.endswith("_hanging_sign") and not bname.endswith("_wall_hanging_sign"):
+                if props.get("attached", "false") == "false":
+                    if _invalid_bottom_support(state_map.get((bx, by + 1, bz))):
+                        errors.append(f"{tname}: detached hanging sign {bname} at {(bx, by, bz)}")
             elif bname == "minecraft:amethyst_cluster":
                 fdir = props.get("facing", "up")
                 vx, vy, vz = DIR_VEC[OPPOSITE_DIR[fdir]]
@@ -602,6 +614,19 @@ def verify_datapack(
                 below = state_map.get((bx, by - 1, bz))
                 if below is None or below["Name"] not in ("minecraft:moss_block", "minecraft:grass_block", "minecraft:dirt", "minecraft:rooted_dirt", "minecraft:podzol"):
                     errors.append(f"{tname}: invalid soil under {bname} at {(bx, by, bz)} (below={below})")
+            elif bname == "minecraft:large_fern":
+                half = props.get("half", "lower")
+                if half == "lower":
+                    below = state_map.get((bx, by - 1, bz))
+                    above = state_map.get((bx, by + 1, bz))
+                    if below is None or below["Name"] not in ("minecraft:mycelium", "minecraft:moss_block", "minecraft:grass_block", "minecraft:dirt", "minecraft:rooted_dirt", "minecraft:podzol"):
+                        errors.append(f"{tname}: invalid soil under large_fern lower at {(bx, by, bz)} (below={below})")
+                    if above is None or above["Name"] != "minecraft:large_fern" or above.get("Properties", {}).get("half") != "upper":
+                        errors.append(f"{tname}: large_fern lower missing upper half at {(bx, by, bz)} (above={above})")
+                else:
+                    below = state_map.get((bx, by - 1, bz))
+                    if below is None or below["Name"] != "minecraft:large_fern" or below.get("Properties", {}).get("half") != "lower":
+                        errors.append(f"{tname}: large_fern upper missing lower half at {(bx, by, bz)} (below={below})")
             elif bname in ("minecraft:warped_fungus", "minecraft:crimson_fungus", "minecraft:warped_roots", "minecraft:crimson_roots", "minecraft:nether_sprouts"):
                 below = state_map.get((bx, by - 1, bz))
                 if below is None or below["Name"] not in ("minecraft:warped_nylium", "minecraft:crimson_nylium", "minecraft:moss_block", "minecraft:soul_soil", "minecraft:dirt", "minecraft:podzol"):
@@ -677,8 +702,14 @@ def verify_datapack(
         "functions/gen/stamp_undercroft_grand_arms.mcfunction",
         "functions/gen/stamp_undercroft_hub_arms.mcfunction",
         "functions/gen/stamp_undercroft_vault_arms.mcfunction",
+        "functions/gen/check_modern_zone.mcfunction",
+        "functions/gen/stamp_modern_tile.mcfunction",
+        "functions/gen/stamp_modern_grand_arms.mcfunction",
+        "functions/gen/stamp_modern_hub_arms.mcfunction",
+        "functions/gen/stamp_modern_stacks_arms.mcfunction",
         "functions/locate/restricted.mcfunction",
         "functions/locate/undercroft.mcfunction",
+        "functions/locate/modern.mcfunction",
         "functions/locate/tp_last.mcfunction",
     ):
         fpath = data_root / req_rel
@@ -694,6 +725,8 @@ def verify_datapack(
             f"assets/{namespace}/textures/block/orange_portal.png.mcmeta",
             f"assets/{namespace}/textures/font/orange_portal_overlay_sheet.png",
             f"assets/{namespace}/font/portal_overlay.json",
+            f"assets/{namespace}/textures/font/dishu_icons.png",
+            f"assets/{namespace}/font/dishu.json",
             f"assets/{namespace}/models/item/orange_portal_panel.json",
             "assets/minecraft/models/item/orange_stained_glass_pane.json",
         ):
@@ -707,6 +740,14 @@ def verify_datapack(
                 errors.append(f"Invalid bitmap font ascent {prov['ascent']} > height {prov['height']}")
             if len(prov["chars"]) != 5 or any(len(r) != 8 for r in prov["chars"]):
                 errors.append("portal_overlay.json must define exact 5x8 glyph grid")
+        dishu_font_path = rp_dir / f"assets/{namespace}/font/dishu.json"
+        if dishu_font_path.exists():
+            dishu_json = json.loads(dishu_font_path.read_text(encoding="utf-8"))
+            dishu_prov = dishu_json["providers"][1]
+            if dishu_prov["ascent"] > dishu_prov["height"]:
+                errors.append(f"Invalid bitmap font ascent {dishu_prov['ascent']} > height {dishu_prov['height']}")
+            if len(dishu_prov["chars"]) != 4 or any(len(r) != 8 for r in dishu_prov["chars"]):
+                errors.append("dishu.json must define exact 4x8 glyph grid")
         panel_path = rp_dir / f"assets/{namespace}/models/item/orange_portal_panel.json"
         if panel_path.exists():
             panel_json = json.loads(panel_path.read_text(encoding="utf-8"))
@@ -735,6 +776,11 @@ def verify_datapack(
         "stamp_undercroft_grand_arms.mcfunction",
         "stamp_undercroft_hub_arms.mcfunction",
         "stamp_undercroft_vault_arms.mcfunction",
+        "check_modern_zone.mcfunction",
+        "stamp_modern_tile.mcfunction",
+        "stamp_modern_grand_arms.mcfunction",
+        "stamp_modern_hub_arms.mcfunction",
+        "stamp_modern_stacks_arms.mcfunction",
     ):
         txt = _read_fn(data_root / "functions" / "gen" / fn_check, errors, f"gen/{fn_check}")
         if txt is not None:
@@ -776,6 +822,8 @@ def verify_datapack(
             errors.append("tick.mcfunction must detect `minecraft:heart_of_the_sea` for Way portal activation!")
         if "books/fill_lectern" not in tick_txt or "books/gaze_start" not in tick_txt:
             errors.append("tick.mcfunction must invoke both `books/fill_lectern` and `books/gaze_start`!")
+        if "anchored eyes positioned ^ ^ ^0.5 anchored feet run function" not in tick_txt:
+            errors.append("tick.mcfunction must reset anchor to `anchored feet` after `anchored eyes positioned ^ ^ ^0.5` to prevent Y-drift in gaze_step!")
 
     try_act_txt = _read_fn(data_root / "functions" / "portal" / "try_activate_item.mcfunction", errors, "portal/try_activate_item.mcfunction")
     if try_act_txt is not None and ("~0 ~-1 ~0" not in try_act_txt or "~0 ~-2 ~0" not in try_act_txt):
@@ -823,6 +871,39 @@ def verify_datapack(
             errors.append(f"arms/uc_trans_g13_{d_name} outer Normal edge {outer_pos} expected green_carpet, got {uta.grid.get(outer_pos)}")
         if uta.grid.get(inner_pos) != "minecraft:moss_carpet":
             errors.append(f"arms/uc_trans_g13_{d_name} inner Undercroft edge {inner_pos} expected moss_carpet, got {uta.grid.get(inner_pos)}")
+
+    # Verify Modern Wing Grand Hall (35x39x35, 8 sockets, 100% sealed roof), 5 Modern Hubs (21x27x21, 8 sockets) & Material-Bleed Transition Arms!
+    mgh = templates[f"{namespace}:hall/modern_grand_hall"]
+    if mgh.size != (35, 39, 35) or len(mgh.jigsaws) != 8:
+        errors.append(f"hall/modern_grand_hall invalid size/sockets: size={mgh.size}, jigsaws={len(mgh.jigsaws)}")
+    for x in range(35):
+        for z in range(35):
+            has_roof = any(mgh.grid.get((x, y, z)) not in (None, "minecraft:air") for y in range(22, 39))
+            if not has_roof:
+                errors.append(f"hall/modern_grand_hall missing roof/dome overhead at {(x, z)}!")
+    for mhub in (
+        "modern/silent_study_pods",
+        "modern/catalog_terminal_hall",
+        "modern/stepped_lecture_hall",
+        "modern/dishu_iconography_gallery",
+    ):
+        mt = templates[f"{namespace}:{mhub}"]
+        if mt.size != (21, 27, 21) or len(mt.jigsaws) != 8:
+            errors.append(f"{mhub} invalid size/sockets: size={mt.size}, jigsaws={len(mt.jigsaws)}")
+    for removed in ("modern/sculptural_stairwell", "rooms/mod_stairwell_core"):
+        if f"{namespace}:{removed}" in templates:
+            errors.append(f"Removed structure `{removed}` must NOT exist in exported templates!")
+    for d_name, outer_pos, inner_pos in (
+        ("n", (4, 2, 0), (4, 2, 12)),
+        ("s", (4, 2, 12), (4, 2, 0)),
+        ("w", (0, 2, 4), (12, 2, 4)),
+        ("e", (12, 2, 4), (0, 2, 4)),
+    ):
+        mta = templates[f"{namespace}:arms/mod_trans_g13_{d_name}"]
+        if mta.grid.get(outer_pos) != "minecraft:green_carpet":
+            errors.append(f"arms/mod_trans_g13_{d_name} outer Normal edge {outer_pos} expected green_carpet, got {mta.grid.get(outer_pos)}")
+        if mta.grid.get(inner_pos) != "minecraft:white_carpet":
+            errors.append(f"arms/mod_trans_g13_{d_name} inner Modern edge {inner_pos} expected white_carpet, got {mta.grid.get(inner_pos)}")
 
     # Verify all 17 Floor-1 and 17 Floor-2 maze templates match their exact bitmask edges AND preserve 12x12 courtyard corners!
     for m in range(1, 16):

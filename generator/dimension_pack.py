@@ -272,6 +272,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
                 "#minecraft:flower_pots",
                 "#minecraft:banners",
                 "#minecraft:signs",
+                "#minecraft:all_hanging_signs",
                 "#minecraft:flowers",
                 "#minecraft:buttons",
                 "#minecraft:pressure_plates",
@@ -404,7 +405,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             f"execute if score #tick wl_clock matches 10 in {NAMESPACE}:library as @e[type=marker,tag=wl_book_slot] at @s run function {NAMESPACE}:books/fill_lectern",
             f"execute if score #tick wl_clock matches 15 in {NAMESPACE}:library as @e[type=marker,tag=wl_book_slot] at @s run function {NAMESPACE}:books/fill_lectern",
             f"execute if score #tick wl_clock matches 0 in minecraft:overworld as @e[type=marker,tag=wl_book_slot] at @s run function {NAMESPACE}:books/fill_lectern",
-            f"execute in {NAMESPACE}:library as @a[nbt={{Dimension:\"{NAMESPACE}:library\"}}] at @s anchored eyes positioned ^ ^ ^0.5 run function {NAMESPACE}:books/gaze_start",
+            f"execute as @a at @s anchored eyes positioned ^ ^ ^0.5 anchored feet run function {NAMESPACE}:books/gaze_start",
             "",
             "# Safety net: if a player falls below Y=20 anywhere in the Library dimension, return them gently to the origin hall",
             f"execute in {NAMESPACE}:library as @a[nbt={{Dimension:\"{NAMESPACE}:library\"}},tag=!wl_arriving] at @s if entity @s[y=-64,dy=84] run tp @s 23.5 {TILE_BASE_Y + 2} 23.5",
@@ -431,8 +432,8 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
     _write_fn(
         fn_root / "books" / "gaze_start.mcfunction",
         [
-            "scoreboard players set #gaze_step wl_tmp 12",
-            f"function {NAMESPACE}:books/gaze_step",
+            "scoreboard players set #gaze_step wl_tmp 14",
+            f"execute anchored feet run function {NAMESPACE}:books/gaze_step",
         ],
     )
     _write_fn(
@@ -1332,6 +1333,168 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
         ],
     )
 
+    # 7b-4. The Modern Wing 12.0% Zone Detector (3x3 wings in 2/6 super-cells, mutually exclusive with Restricted & Undercroft!)
+    _write_fn(
+        fn_root / "gen" / "check_modern_zone.mcfunction",
+        [
+            "# Determine if tile (#tx, #tz) belongs to a 3x3 Modern Wing (exact 12.0% area = 2/6 * 9/25!)",
+            "# Mutually exclusive with Restricted (0..1) & Undercroft (2..3); uses free rsh in 4..5 (>=2 Normal buffer tiles!)",
+            "scoreboard players set #is_mod wl_tmp 0",
+            "scoreboard players set #tr_n wl_tmp 0",
+            "scoreboard players set #tr_s wl_tmp 0",
+            "scoreboard players set #tr_w wl_tmp 0",
+            "scoreboard players set #tr_e wl_tmp 0",
+            "scoreboard players operation #sx wl_tmp = #tx wl_tmp",
+            "scoreboard players operation #sz wl_tmp = #tz wl_tmp",
+            "scoreboard players operation #sx wl_tmp /= #5 wl_const",
+            "scoreboard players operation #sz wl_tmp /= #5 wl_const",
+            "# Never place a Modern Wing inside the origin super-cell (0, 0)",
+            "execute if score #sx wl_tmp matches 0 if score #sz wl_tmp matches 0 run return 0",
+            "scoreboard players operation #lx wl_tmp = #tx wl_tmp",
+            "scoreboard players operation #lx wl_tmp %= #5 wl_const",
+            "execute if score #lx wl_tmp matches ..-1 run scoreboard players add #lx wl_tmp 5",
+            "scoreboard players operation #lz wl_tmp = #tz wl_tmp",
+            "scoreboard players operation #lz wl_tmp %= #5 wl_const",
+            "execute if score #lz wl_tmp matches ..-1 run scoreboard players add #lz wl_tmp 5",
+            "execute unless score #lx wl_tmp matches 1..3 run return 0",
+            "execute unless score #lz wl_tmp matches 1..3 run return 0",
+            "",
+            "# Same deterministic world-seeded super-cell hash -> rsh in 4..5 becomes a 3x3 Modern Wing (12.0%)!",
+            *_make_supercell_hash_lines(),
+            "scoreboard players operation #mrot wl_tmp = #rsh wl_tmp",
+            "scoreboard players operation #mrot wl_tmp /= #6 wl_const",
+            "scoreboard players operation #mrot wl_tmp %= #8 wl_const",
+            "execute if score #mrot wl_tmp matches ..-1 run scoreboard players add #mrot wl_tmp 8",
+            "scoreboard players operation #rsh wl_tmp %= #6 wl_const",
+            "execute if score #rsh wl_tmp matches ..-1 run scoreboard players add #rsh wl_tmp 6",
+            "execute unless score #rsh wl_tmp matches 4..5 run return 0",
+            "",
+            "# Confirmed Modern Wing tile! Set mandatory Material-Bleed Transition flags on outer boundary sides:",
+            "scoreboard players set #is_mod wl_tmp 1",
+            "execute if score #lz wl_tmp matches 1 run scoreboard players set #tr_n wl_tmp 1",
+            "execute if score #lz wl_tmp matches 3 run scoreboard players set #tr_s wl_tmp 1",
+            "execute if score #lx wl_tmp matches 1 run scoreboard players set #tr_w wl_tmp 1",
+            "execute if score #lx wl_tmp matches 3 run scoreboard players set #tr_e wl_tmp 1",
+            "",
+            "# Center tile (lx=2, lz=2) -> #mslot=8 (Modern Grand Hall, guaranteed non-adjacent to any other Grand Hall!)",
+            "# Surrounding 8 ring tiles -> unique slots 0..7 shifted by #mrot (all 5 Modern Medium Hubs + 3 Panoramic Stacks Islands!)",
+            "scoreboard players set #mslot wl_tmp 8",
+            "execute if score #lx wl_tmp matches 1 if score #lz wl_tmp matches 1 run scoreboard players set #mslot wl_tmp 0",
+            "execute if score #lx wl_tmp matches 2 if score #lz wl_tmp matches 1 run scoreboard players set #mslot wl_tmp 1",
+            "execute if score #lx wl_tmp matches 3 if score #lz wl_tmp matches 1 run scoreboard players set #mslot wl_tmp 2",
+            "execute if score #lx wl_tmp matches 3 if score #lz wl_tmp matches 2 run scoreboard players set #mslot wl_tmp 3",
+            "execute if score #lx wl_tmp matches 3 if score #lz wl_tmp matches 3 run scoreboard players set #mslot wl_tmp 4",
+            "execute if score #lx wl_tmp matches 2 if score #lz wl_tmp matches 3 run scoreboard players set #mslot wl_tmp 5",
+            "execute if score #lx wl_tmp matches 1 if score #lz wl_tmp matches 3 run scoreboard players set #mslot wl_tmp 6",
+            "execute if score #lx wl_tmp matches 1 if score #lz wl_tmp matches 2 run scoreboard players set #mslot wl_tmp 7",
+            "execute if score #mslot wl_tmp matches 0..7 run scoreboard players operation #mslot wl_tmp += #mrot wl_tmp",
+            "execute if score #mslot wl_tmp matches 0..15 run scoreboard players operation #mslot wl_tmp %= #8 wl_const",
+            "execute if score #lx wl_tmp matches 2 if score #lz wl_tmp matches 2 run scoreboard players set #mslot wl_tmp 8",
+        ],
+    )
+
+    _write_fn(
+        fn_root / "gen" / "stamp_modern_grand_arms.mcfunction",
+        [
+            f"place template {NAMESPACE}:rooms/mod_grand_hall_core ~6 ~0 ~6 none none",
+            f"execute if score #n1 wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_g6_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_n ~19 ~0 ~3 none none",
+            f"execute if score #s1 wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_g6_s ~19 ~0 ~41 none none",
+            f"execute if score #s1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_s ~19 ~0 ~41 none none",
+            f"execute if score #w1 wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_g6_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_w ~3 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_g6_e ~41 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_e ~41 ~0 ~19 none none",
+            f"execute if score #n2 wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_u6_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_n ~20 ~11 ~3 none none",
+            f"execute if score #s2 wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_u6_s ~20 ~11 ~41 none none",
+            f"execute if score #s2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_s ~20 ~11 ~41 none none",
+            f"execute if score #w2 wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_u6_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_w ~3 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_u6_e ~41 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_e ~41 ~11 ~20 none none",
+        ],
+    )
+
+    _write_fn(
+        fn_root / "gen" / "stamp_modern_hub_arms.mcfunction",
+        [
+            "# Stamp Modern Hub arms: Material-Bleed Transition on Normal borders, Full Modern inside wing, Caps when closed!",
+            f"execute if score #n1 wl_tmp matches 1 if score #tr_n wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_g13_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 1 if score #tr_n wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_g13_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_n ~19 ~0 ~10 none none",
+            f"execute if score #s1 wl_tmp matches 1 if score #tr_s wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_g13_s ~19 ~0 ~34 none none",
+            f"execute if score #s1 wl_tmp matches 1 if score #tr_s wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_g13_s ~19 ~0 ~34 none none",
+            f"execute if score #s1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_s ~19 ~0 ~34 none none",
+            f"execute if score #w1 wl_tmp matches 1 if score #tr_w wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_g13_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 1 if score #tr_w wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_g13_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_w ~10 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 if score #tr_e wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_g13_e ~34 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 if score #tr_e wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_g13_e ~34 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_e ~34 ~0 ~19 none none",
+            f"execute if score #n2 wl_tmp matches 1 if score #tr_n wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_u13_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 1 if score #tr_n wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_u13_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_n ~20 ~11 ~10 none none",
+            f"execute if score #s2 wl_tmp matches 1 if score #tr_s wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_u13_s ~20 ~11 ~34 none none",
+            f"execute if score #s2 wl_tmp matches 1 if score #tr_s wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_u13_s ~20 ~11 ~34 none none",
+            f"execute if score #s2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_s ~20 ~11 ~34 none none",
+            f"execute if score #w2 wl_tmp matches 1 if score #tr_w wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_u13_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 1 if score #tr_w wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_u13_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_w ~10 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 if score #tr_e wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_u13_e ~34 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 if score #tr_e wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_u13_e ~34 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_e ~34 ~11 ~20 none none",
+        ],
+    )
+
+    _write_fn(
+        fn_root / "gen" / "stamp_modern_stacks_arms.mcfunction",
+        [
+            f"place template {NAMESPACE}:rooms/modern_stacks_core ~19 ~0 ~19 none none",
+            f"execute if score #n1 wl_tmp matches 1 if score #tr_n wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_g19_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 1 if score #tr_n wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_g19_n ~19 ~0 ~0 none none",
+            f"execute if score #n1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_n ~19 ~0 ~16 none none",
+            f"execute if score #s1 wl_tmp matches 1 if score #tr_s wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_g19_s ~19 ~0 ~28 none none",
+            f"execute if score #s1 wl_tmp matches 1 if score #tr_s wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_g19_s ~19 ~0 ~28 none none",
+            f"execute if score #s1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_s ~19 ~0 ~28 none none",
+            f"execute if score #w1 wl_tmp matches 1 if score #tr_w wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_g19_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 1 if score #tr_w wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_g19_w ~0 ~0 ~19 none none",
+            f"execute if score #w1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_w ~16 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 if score #tr_e wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_g19_e ~28 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 1 if score #tr_e wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_g19_e ~28 ~0 ~19 none none",
+            f"execute if score #e1 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_g_cap_e ~28 ~0 ~19 none none",
+            f"execute if score #n2 wl_tmp matches 1 if score #tr_n wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_u20_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 1 if score #tr_n wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_u20_n ~20 ~11 ~0 none none",
+            f"execute if score #n2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_n ~20 ~11 ~17 none none",
+            f"execute if score #s2 wl_tmp matches 1 if score #tr_s wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_u20_s ~20 ~11 ~27 none none",
+            f"execute if score #s2 wl_tmp matches 1 if score #tr_s wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_u20_s ~20 ~11 ~27 none none",
+            f"execute if score #s2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_s ~20 ~11 ~27 none none",
+            f"execute if score #w2 wl_tmp matches 1 if score #tr_w wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_u20_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 1 if score #tr_w wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_u20_w ~0 ~11 ~20 none none",
+            f"execute if score #w2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_w ~17 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 if score #tr_e wl_tmp matches 1 run place template {NAMESPACE}:arms/mod_trans_u20_e ~27 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 1 if score #tr_e wl_tmp matches 0 run place template {NAMESPACE}:arms/mod_u20_e ~27 ~11 ~20 none none",
+            f"execute if score #e2 wl_tmp matches 0 run place template {NAMESPACE}:caps_baked/mod_u_cap_e ~27 ~11 ~20 none none",
+        ],
+    )
+
+    _write_fn(
+        fn_root / "gen" / "stamp_modern_tile.mcfunction",
+        [
+            "# Every 9-tile 3x3 Modern Wing places 1 Modern Grand Hall (center) + all 4 Modern Medium Hubs + 4 Panoramic Stacks Islands!",
+            f"execute if score #mslot wl_tmp matches 8 run function {NAMESPACE}:gen/stamp_modern_grand_arms",
+            f"execute if score #mslot wl_tmp matches 0 run place template {NAMESPACE}:rooms/mod_pods_core ~13 ~0 ~13 none none",
+            f"execute if score #mslot wl_tmp matches 0 run function {NAMESPACE}:gen/stamp_modern_hub_arms",
+            f"execute if score #mslot wl_tmp matches 1 run place template {NAMESPACE}:rooms/mod_terminal_core ~13 ~0 ~13 none none",
+            f"execute if score #mslot wl_tmp matches 1 run function {NAMESPACE}:gen/stamp_modern_hub_arms",
+            f"execute if score #mslot wl_tmp matches 2 run place template {NAMESPACE}:rooms/mod_lecture_core ~13 ~0 ~13 none none",
+            f"execute if score #mslot wl_tmp matches 2 run function {NAMESPACE}:gen/stamp_modern_hub_arms",
+            f"execute if score #mslot wl_tmp matches 3 run place template {NAMESPACE}:rooms/mod_gallery_core ~13 ~0 ~13 none none",
+            f"execute if score #mslot wl_tmp matches 3 run function {NAMESPACE}:gen/stamp_modern_hub_arms",
+            f"execute if score #mslot wl_tmp matches 4..7 run function {NAMESPACE}:gen/stamp_modern_stacks_arms",
+        ],
+    )
+
     # 7c. Independent Split-Level Maze Stamper (Floor 1 + Floor 2 + Dead-End Sanctuary Vertical Ladder Hatch!)
     maze_lines = [
         "# Stamp Floor 1 (Y=0..10) based on #m1 (1..15); 50% of straight corridors become winding S-bends!",
@@ -1454,6 +1617,11 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             f"function {NAMESPACE}:gen/check_undercroft_zone",
             f"execute if score #is_uc wl_tmp matches 1 run function {NAMESPACE}:gen/stamp_undercroft_tile",
             "execute if score #is_uc wl_tmp matches 1 run return 0",
+            "",
+            "# Check if this tile falls inside a 12.0% Modern Wing (strictly connected via Material-Bleed Transition Corridors!)",
+            f"function {NAMESPACE}:gen/check_modern_zone",
+            f"execute if score #is_mod wl_tmp matches 1 run function {NAMESPACE}:gen/stamp_modern_tile",
+            "execute if score #is_mod wl_tmp matches 1 run return 0",
             "",
             "# Non-Linear World-Seeded 2D Coordinate Hash -> #h in [0..15], #hub_pick in [0..8], S-bend toggles #sb/#sb2",
             "scoreboard players operation #hx wl_tmp = #tx wl_tmp",
@@ -1688,7 +1856,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
     _write_fn(
         fn_root / "locate" / "_probe_supercell.mcfunction",
         [
-            "# Evaluate candidate super-cell (#sx, #sz) against target zone (#loc_target: 1=Restricted, 2=Undercroft)",
+            "# Evaluate candidate super-cell (#sx, #sz) against target zone (#loc_target: 1=Restricted, 2=Undercroft, 3=Modern)",
             "execute if score #loc_found wl_tmp matches 1 run return 0",
             "execute if score #sx wl_tmp matches 0 if score #sz wl_tmp matches 0 run return 0",
             *_make_supercell_hash_lines(),
@@ -1696,6 +1864,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "execute if score #rsh wl_tmp matches ..-1 run scoreboard players add #rsh wl_tmp 6",
             "execute if score #loc_target wl_tmp matches 1 if score #rsh wl_tmp matches 0..1 run scoreboard players set #loc_found wl_tmp 1",
             "execute if score #loc_target wl_tmp matches 2 if score #rsh wl_tmp matches 2..3 run scoreboard players set #loc_found wl_tmp 1",
+            "execute if score #loc_target wl_tmp matches 3 if score #rsh wl_tmp matches 4..5 run scoreboard players set #loc_found wl_tmp 1",
             "execute unless score #loc_found wl_tmp matches 1 run return 0",
             "# Compute exact world block center of the matched wing!",
             "scoreboard players operation #loc_tx wl_tmp = #sx wl_tmp",
@@ -1705,6 +1874,7 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             "scoreboard players operation #loc_tz wl_tmp *= #5 wl_const",
             "execute if score #loc_target wl_tmp matches 1 run scoreboard players add #loc_tz wl_tmp 1",
             "execute if score #loc_target wl_tmp matches 2 run scoreboard players add #loc_tz wl_tmp 2",
+            "execute if score #loc_target wl_tmp matches 3 run scoreboard players add #loc_tz wl_tmp 2",
             "scoreboard players operation #loc_x wl_tmp = #loc_tx wl_tmp",
             "scoreboard players operation #loc_x wl_tmp *= #stride wl_const",
             "scoreboard players add #loc_x wl_tmp 23",
@@ -1784,9 +1954,29 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
         ],
     )
 
+    _write_fn(
+        fn_root / "locate" / "modern.mcfunction",
+        [
+            "scoreboard players set #loc_target wl_tmp 3",
+            f"function {NAMESPACE}:locate/_search_spiral",
+            (
+                'execute if score #loc_found wl_tmp matches 1 run tellraw @s ['
+                '{"text":"[被放逐者之图书馆] ","color":"gold","bold":true},'
+                '{"text":"最近的【纯白翼区 / 现代馆（纯白柱阵大阅览厅）】位于: ","color":"white"},'
+                '{"text":"[","color":"aqua"},{"score":{"name":"#loc_x","objective":"wl_tmp"},"color":"aqua"},'
+                '{"text":", 66, ","color":"aqua"},{"score":{"name":"#loc_z","objective":"wl_tmp"},"color":"aqua"},'
+                '{"text":"] ","color":"aqua"},'
+                '{"text":"[点击直接传送]","color":"aqua","bold":true,"underlined":true,'
+                f'"clickEvent":{{"action":"run_command","value":"/function {NAMESPACE}:locate/tp_last"}},'
+                '"hoverEvent":{"action":"show_text","contents":"点击传送到该现代馆中央大厅"}}]'
+            ),
+            'execute unless score #loc_found wl_tmp matches 1 run tellraw @s {"text":"[被放逐者之图书馆] 附近 7x7 超级网格内未找到纯白翼区 / 现代馆","color":"yellow"}',
+        ],
+    )
+
     tp_last_lines = [
         "# Chunk-independent binary TP in wanderers_library:library to the last located (#loc_x, 66, #loc_z)",
-        'execute unless score #loc_found wl_tmp matches 1 run tellraw @s {"text":"[被放逐者之图书馆] 请先运行 locate/undercroft 或 locate/restricted","color":"yellow"}',
+        'execute unless score #loc_found wl_tmp matches 1 run tellraw @s {"text":"[被放逐者之图书馆] 请先运行 locate/undercroft、locate/restricted 或 locate/modern","color":"yellow"}',
         "execute unless score #loc_found wl_tmp matches 1 run return 0",
         "scoreboard players operation #dx wl_tmp = #loc_x wl_tmp",
         "scoreboard players operation #dz wl_tmp = #loc_z wl_tmp",
