@@ -704,6 +704,7 @@ def verify_datapack(
         "functions/gen/stamp_undercroft_vault_arms.mcfunction",
         "functions/gen/check_modern_zone.mcfunction",
         "functions/gen/eval_modern_arm_styles.mcfunction",
+        "functions/gen/stamp_modern_courtyard.mcfunction",
         "functions/gen/stamp_modern_tile.mcfunction",
         "functions/gen/stamp_modern_grand_arms.mcfunction",
         "functions/gen/stamp_modern_hub_arms.mcfunction",
@@ -784,6 +785,7 @@ def verify_datapack(
         "stamp_undercroft_vault_arms.mcfunction",
         "check_modern_zone.mcfunction",
         "eval_modern_arm_styles.mcfunction",
+        "stamp_modern_courtyard.mcfunction",
         "stamp_modern_tile.mcfunction",
         "stamp_modern_grand_arms.mcfunction",
         "stamp_modern_hub_arms.mcfunction",
@@ -1283,6 +1285,42 @@ def verify_datapack(
         ct = templates[f"{namespace}:{cname}"]
         if ct.size[0] != 22 or ct.size[2] != 22:
             errors.append(f"{cname} size {ct.size} must be 22xHx22 to guarantee zero collision in 24x24 void wells")
+
+    # Verify 4 compact 10x18x10 pure-white Modern floating scenic courtyards & bridge isolation
+    forbidden_mod_island_blocks = {
+        "minecraft:deepslate_bricks",
+        "minecraft:polished_deepslate",
+        "minecraft:dark_oak_planks",
+        "minecraft:dark_oak_log",
+        "minecraft:oxidized_copper",
+    }
+    for mcname in (
+        "courtyards/mod_zen_birch",
+        "courtyards/mod_mirror_pool",
+        "courtyards/mod_dishu_monolith",
+        "courtyards/mod_glass_conservatory",
+    ):
+        if f"{namespace}:{mcname}" not in templates:
+            errors.append(f"Missing Modern floating courtyard template: {mcname}")
+            continue
+        mct = templates[f"{namespace}:{mcname}"]
+        if mct.size != (10, 18, 10):
+            errors.append(f"{mcname} expected size (10, 18, 10), got {mct.size}")
+        for pos, bname in mct.grid.items():
+            if bname in forbidden_mod_island_blocks:
+                errors.append(f"{mcname} contains forbidden dark block {bname} at {pos}")
+    sc_txt = _read_fn(data_root / "functions" / "gen" / "stamp_courtyard.mcfunction", errors, "gen/stamp_courtyard.mcfunction")
+    if sc_txt is not None:
+        if f"{namespace}:gen/stamp_modern_courtyard" not in sc_txt:
+            errors.append("gen/stamp_courtyard.mcfunction missing Scheme 1B call to gen/stamp_modern_courtyard")
+        for req_supp in (
+            "execute if score #m_nw wl_tmp matches 1 if score #m_ne wl_tmp matches 1 run scoreboard players set #en wl_tmp 0",
+            "execute if score #m_sw wl_tmp matches 1 if score #m_se wl_tmp matches 1 run scoreboard players set #es wl_tmp 0",
+            "execute if score #m_nw wl_tmp matches 1 if score #m_sw wl_tmp matches 1 run scoreboard players set #ew wl_tmp 0",
+            "execute if score #m_ne wl_tmp matches 1 if score #m_se wl_tmp matches 1 run scoreboard players set #ee wl_tmp 0",
+        ):
+            if req_supp not in sc_txt:
+                errors.append(f"gen/stamp_courtyard.mcfunction missing Scheme 2A bridge suppression: {req_supp}")
 
     way_arm_count = 0
     for arm_name in ("g19_portal_n", "g19_portal_s"):

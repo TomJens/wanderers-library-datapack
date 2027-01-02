@@ -141,6 +141,7 @@ VALID_1_20_1_BLOCKS: frozenset[str] = frozenset({
     "minecraft:dark_oak_planks",
     "minecraft:dark_oak_log",
     "minecraft:birch_log",
+    "minecraft:birch_leaves",
     "minecraft:stripped_dark_oak_log",
     "minecraft:dark_oak_wood",
     "minecraft:stripped_dark_oak_wood",

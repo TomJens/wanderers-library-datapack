@@ -1636,11 +1636,252 @@ def _build_modern_gallery_cap() -> StructureBuilder:
 
 
 # =============================================================================
-# 12. EXPORTER — 107 TEMPLATES
+# 11b. MODERN FLOATING SCENIC COURTYARDS (10x18x10, ZERO BRIDGES, ZERO INTRUSION)
+# =============================================================================
+
+def _build_mod_courtyard_base(sb: StructureBuilder, *, core_block: str = "minecraft:white_concrete") -> None:
+    """Shared sculpted floating plinth for 10x18x10 Modern scenic islands."""
+    for x in range(2, 8):
+        for z in range(2, 8):
+            sb.set_block(x, 0, z, core_block)
+    for x, z in ((1, 1), (8, 1), (1, 8), (8, 8)):
+        sb.set_block(x, 0, z, "minecraft:end_rod", {"facing": "down"})
+    for x in range(1, 9):
+        for z in range(1, 9):
+            sb.set_block(x, 1, z, "minecraft:white_concrete")
+    for i in range(2, 8):
+        for ox, oz in ((0, i), (9, i), (i, 0), (i, 9)):
+            sb.set_block(
+                ox,
+                1,
+                oz,
+                "minecraft:smooth_quartz_slab",
+                {"type": "top", "waterlogged": "false"},
+            )
+
+
+def _build_mod_zen_birch() -> StructureBuilder:
+    """10x18x10 Pure-White Zen Gravel & Minimalist Birch Floating Island."""
+    sb = StructureBuilder(10, 18, 10, name="courtyards/mod_zen_birch")
+    _build_mod_courtyard_base(sb)
+    for x, z in ((4, 4), (5, 4), (4, 5), (5, 5)):
+        sb.set_block(x, 0, z, "minecraft:sea_lantern")
+
+    for x in range(1, 9):
+        for z in range(1, 9):
+            if x in (1, 8) or z in (1, 8):
+                blk = "minecraft:smooth_quartz"
+            elif z % 2 == 0:
+                blk = "minecraft:snow_block"
+            else:
+                blk = "minecraft:smooth_quartz"
+            sb.set_block(x, 2, z, blk)
+
+    # Planter soils under birch trunk & large ferns
+    for px, pz in ((4, 4), (6, 6), (3, 6)):
+        sb.set_block(px, 2, pz, "minecraft:mycelium")
+
+    # Minimalist white birch tree (strictly inside x=2..7, z=2..7)
+    for y in range(3, 10):
+        sb.set_block(4, y, 4, "minecraft:birch_log", {"axis": "y"})
+    sb.set_block(5, 7, 4, "minecraft:birch_log", {"axis": "x"})
+    leaf_props = {"persistent": "true", "distance": "1", "waterlogged": "false"}
+    for y, r in ((8, 2), (9, 2), (10, 2), (11, 1), (12, 1)):
+        for x in range(max(2, 4 - r), min(8, 4 + r + 1)):
+            for z in range(max(2, 4 - r), min(8, 4 + r + 1)):
+                if abs(x - 4) == r and abs(z - 4) == r and y >= 10:
+                    continue
+                if (x, z) == (4, 4) and y <= 9:
+                    continue
+                sb.set_block(x, y, z, "minecraft:birch_leaves", leaf_props)
+    sb.set_block(4, 13, 4, "minecraft:birch_leaves", leaf_props)
+
+    # Twin minimalist large ferns
+    for fx, fz in ((6, 6), (3, 6)):
+        sb.set_block(fx, 3, fz, "minecraft:large_fern", {"half": "lower"})
+        sb.set_block(fx, 4, fz, "minecraft:large_fern", {"half": "upper"})
+
+    # Corner potted white flowers & slender end_rod garden lamps
+    sb.set_block(1, 3, 1, "minecraft:potted_lily_of_the_valley")
+    sb.set_block(8, 3, 1, "minecraft:potted_white_tulip")
+    sb.set_block(1, 3, 8, "minecraft:potted_white_tulip")
+    sb.set_block(8, 3, 8, "minecraft:potted_lily_of_the_valley")
+    sb.set_block(2, 3, 7, "minecraft:end_rod", {"facing": "up"})
+    sb.set_block(7, 3, 2, "minecraft:end_rod", {"facing": "up"})
+
+    sb.auto_connect()
+    return sb
+
+
+def _build_mod_mirror_pool() -> StructureBuilder:
+    """10x18x10 Pure-White Floating Reflecting Pool & Twin Quartz Obelisks."""
+    sb = StructureBuilder(10, 18, 10, name="courtyards/mod_mirror_pool")
+    _build_mod_courtyard_base(sb)
+
+    # Solid basin floor with underwater sea_lantern lights
+    for x in range(1, 9):
+        for z in range(1, 9):
+            sb.set_block(x, 1, z, "minecraft:smooth_quartz")
+    for lx, lz in ((3, 3), (6, 3), (3, 6), (6, 6)):
+        sb.set_block(lx, 1, lz, "minecraft:sea_lantern")
+
+    # 100% enclosed basin rim at y=2 + calm level-0 water
+    for x in range(1, 9):
+        for z in range(1, 9):
+            if x in (1, 8) or z in (1, 8):
+                sb.set_block(x, 2, z, "minecraft:white_concrete")
+            else:
+                sb.set_block(x, 2, z, "minecraft:water", {"level": "0"})
+
+    # Center island plinth + staggered twin minimalist obelisks
+    for x in (4, 5):
+        for z in (4, 5):
+            sb.set_block(x, 2, z, "minecraft:white_concrete")
+    for y in range(3, 12):
+        sb.set_block(4, y, 4, "minecraft:quartz_pillar", {"axis": "y"})
+    sb.set_block(4, 12, 4, "minecraft:pearlescent_froglight", {"axis": "y"})
+    sb.set_block(4, 13, 4, "minecraft:end_rod", {"facing": "up"})
+    for y in range(3, 9):
+        sb.set_block(5, y, 5, "minecraft:quartz_pillar", {"axis": "y"})
+    sb.set_block(5, 9, 5, "minecraft:pearlescent_froglight", {"axis": "y"})
+    sb.set_block(5, 10, 5, "minecraft:end_rod", {"facing": "up"})
+
+    # Minimalist white glass baffle fins + corner uplights
+    for y in range(3, 6):
+        for z in (4, 5):
+            sb.set_block(1, y, z, "minecraft:white_stained_glass")
+            sb.set_block(8, y, z, "minecraft:white_stained_glass")
+    for cx, cz in ((1, 1), (8, 1), (1, 8), (8, 8)):
+        sb.set_block(cx, 3, cz, "minecraft:end_rod", {"facing": "up"})
+
+    sb.auto_connect()
+    return sb
+
+
+def _build_mod_dishu_monolith() -> StructureBuilder:
+    """10x18x10 Pure-White Floating Plaza with Suspended Dishu Monolith Sculpture."""
+    sb = StructureBuilder(10, 18, 10, name="courtyards/mod_dishu_monolith")
+    _build_mod_courtyard_base(sb)
+
+    for x in range(1, 9):
+        for z in range(1, 9):
+            fl = "minecraft:quartz_bricks" if (x % 3 == 0 or z % 3 == 0) else "minecraft:smooth_quartz"
+            sb.set_block(x, 2, z, fl)
+
+    # Diagonal pure-white piers & cantilevered horizontal frames (y=9, y=15)
+    for y in range(3, 16):
+        sb.set_block(3, y, 3, "minecraft:white_concrete")
+        sb.set_block(6, y, 6, "minecraft:white_concrete")
+    for fy in (9, 15):
+        for x in range(3, 7):
+            for z in range(3, 7):
+                if x in (3, 6) or z in (3, 6):
+                    sb.set_block(x, fy, z, "minecraft:white_concrete")
+    sb.set_block(4, 15, 4, "minecraft:sea_lantern")
+    sb.set_block(5, 15, 5, "minecraft:sea_lantern")
+
+    # Suspended monochrome black_concrete sculpture core
+    for x in (4, 5):
+        for z in (4, 5):
+            for y in range(6, 13):
+                sb.set_block(x, y, z, "minecraft:black_concrete")
+
+    # Vertical white stained glass fins
+    for y in range(4, 9):
+        sb.set_block(3, y, 6, "minecraft:white_stained_glass")
+    for y in range(10, 15):
+        sb.set_block(6, y, 3, "minecraft:white_stained_glass")
+
+    # Dishu wall signs backed by solid white_concrete piers
+    _place_dishu_wall_sign(sb, 2, 5, 3, "west", ["VOID_RING"])
+    _place_dishu_wall_sign(sb, 7, 5, 6, "east", ["BOOK"])
+    _place_dishu_wall_sign(sb, 3, 11, 2, "north", ["EYE"])
+    _place_dishu_wall_sign(sb, 6, 11, 7, "south", ["THINK"])
+
+    # Bauhaus monochrome banners hung on the black_concrete core (y=12, clear air below!)
+    _place_modern_banner(sb, 4, 12, 3, "north", [(15, "bs"), (0, "cs")])
+    _place_modern_banner(sb, 5, 12, 6, "south", [(15, "ts"), (7, "ls")])
+    _place_modern_banner(sb, 3, 12, 5, "west", [(15, "ms"), (0, "cr")])
+    _place_modern_banner(sb, 6, 12, 4, "east", [(7, "sc"), (15, "mc")])
+
+    sb.set_block(1, 3, 1, "minecraft:potted_white_tulip")
+    sb.set_block(8, 3, 8, "minecraft:potted_white_tulip")
+    sb.set_block(8, 3, 1, "minecraft:end_rod", {"facing": "up"})
+    sb.set_block(1, 3, 8, "minecraft:end_rod", {"facing": "up"})
+
+    sb.auto_connect()
+    return sb
+
+
+def _build_mod_glass_conservatory() -> StructureBuilder:
+    """10x18x10 Minimalist White Glass Botanical Cube Floating Courtyard."""
+    sb = StructureBuilder(10, 18, 10, name="courtyards/mod_glass_conservatory")
+    _build_mod_courtyard_base(sb)
+
+    # Planter floor (moss_block inside, smooth_quartz rim & pot plinths)
+    for x in range(1, 9):
+        for z in range(1, 9):
+            if x in (1, 8) or z in (1, 8):
+                sb.set_block(x, 2, z, "minecraft:smooth_quartz")
+            elif (x, z) in ((2, 2), (7, 7), (5, 2), (2, 5), (5, 5)):
+                sb.set_block(x, 2, z, "minecraft:smooth_quartz")
+            else:
+                sb.set_block(x, 2, z, "minecraft:moss_block")
+
+    # Crisp glass cube shell (y=3..11) with quartz_pillar corner mullions
+    for y in range(3, 12):
+        for x in range(1, 9):
+            for z in range(1, 9):
+                if not (x in (1, 8) or z in (1, 8)):
+                    continue
+                if x in (1, 8) and z in (1, 8):
+                    sb.set_block(x, y, z, "minecraft:quartz_pillar", {"axis": "y"})
+                else:
+                    sb.set_block(x, y, z, "minecraft:white_stained_glass")
+
+    # Sealed pure-white skylight roof (y=12)
+    for x in range(1, 9):
+        for z in range(1, 9):
+            if x in (1, 8) or z in (1, 8):
+                blk = "minecraft:white_concrete"
+            elif x in (4, 5) and z in (4, 5):
+                blk = "minecraft:sea_lantern"
+            else:
+                blk = "minecraft:white_stained_glass"
+            sb.set_block(x, 12, z, blk)
+
+    # Specimen birch tree inside the glass cube
+    for y in range(3, 9):
+        sb.set_block(4, y, 4, "minecraft:birch_log", {"axis": "y"})
+    leaf_props = {"persistent": "true", "distance": "1", "waterlogged": "false"}
+    for y, r in ((7, 2), (8, 2), (9, 1), (10, 1)):
+        for x in range(max(2, 4 - r), min(8, 4 + r + 1)):
+            for z in range(max(2, 4 - r), min(8, 4 + r + 1)):
+                if abs(x - 4) == r and abs(z - 4) == r and y >= 9:
+                    continue
+                if (x, z) == (4, 4) and y <= 8:
+                    continue
+                sb.set_block(x, y, z, "minecraft:birch_leaves", leaf_props)
+
+    # Interior ferns, potted lilies & suspended light needles
+    for fx, fz in ((6, 3), (3, 6)):
+        sb.set_block(fx, 3, fz, "minecraft:large_fern", {"half": "lower"})
+        sb.set_block(fx, 4, fz, "minecraft:large_fern", {"half": "upper"})
+    sb.set_block(2, 3, 2, "minecraft:potted_lily_of_the_valley")
+    sb.set_block(7, 3, 7, "minecraft:potted_lily_of_the_valley")
+    sb.set_block(4, 11, 5, "minecraft:end_rod", {"facing": "down"})
+    sb.set_block(5, 11, 4, "minecraft:end_rod", {"facing": "down"})
+
+    sb.auto_connect()
+    return sb
+
+
+# =============================================================================
+# 12. EXPORTER — 111 TEMPLATES
 # =============================================================================
 
 def build_all_modern_wing() -> dict[str, StructureBuilder]:
-    """Export Modern Wing standalone halls/hubs, macro cores, pre-baked arms (panoramic, books, art), transitions & caps (107 templates)."""
+    """Export Modern Wing standalone halls/hubs, macro cores, pre-baked arms (panoramic, books, art), transitions, caps & floating scenic courtyards (111 templates)."""
     out: dict[str, StructureBuilder] = {}
 
     grand = build_modern_grand_hall()
@@ -1785,5 +2026,11 @@ def build_all_modern_wing() -> dict[str, StructureBuilder]:
         out[f"caps_baked/mod_u_cap_{d_name}"] = mu_cap.rotated_copy(
             rot, f"caps_baked/mod_u_cap_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
         )
+
+    # Compact 10x18x10 pure-white floating scenic courtyards (inner Modern Wing vertices, ZERO intrusion)
+    out["courtyards/mod_zen_birch"] = _build_mod_zen_birch()
+    out["courtyards/mod_mirror_pool"] = _build_mod_mirror_pool()
+    out["courtyards/mod_dishu_monolith"] = _build_mod_dishu_monolith()
+    out["courtyards/mod_glass_conservatory"] = _build_mod_glass_conservatory()
 
     return out
