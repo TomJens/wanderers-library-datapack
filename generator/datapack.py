@@ -131,18 +131,18 @@ def _resolve_container_loot_table(struct_key: str, block_name: str) -> str:
 
 
 def _apply_container_loot_tables(out: dict[str, StructureBuilder]) -> None:
-    """Attach vanilla 1.20.1 LootTable NBT to every chest & barrel lacking explicit LootTable/Items."""
+    """Enforce clean dynamic 1.20.1 LootTable NBT on every chest & barrel without fixed Items or LootTableSeed."""
     for rel_key, sb in out.items():
         for pos, entry in list(sb.iter_blocks()):
             if entry.name not in ("minecraft:chest", "minecraft:barrel"):
                 continue
+            table_id: str | None = None
             if entry.nbt is not None and isinstance(entry.nbt.value, dict):
-                if "LootTable" in entry.nbt.value:
-                    continue
-                items_tag = entry.nbt.value.get("Items")
-                if items_tag is not None and getattr(items_tag, "value", None):
-                    continue
-            table_id = _resolve_container_loot_table(rel_key, entry.name)
+                lt_tag = entry.nbt.value.get("LootTable")
+                if lt_tag is not None and getattr(lt_tag, "value", None):
+                    table_id = str(lt_tag.value)
+            if not table_id:
+                table_id = _resolve_container_loot_table(rel_key, entry.name)
             loot_nbt = Compound({
                 "id": String(entry.name),
                 "LootTable": String(table_id),

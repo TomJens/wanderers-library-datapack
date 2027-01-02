@@ -1224,10 +1224,16 @@ def verify_datapack(
             if bname in ("minecraft:chest", "minecraft:barrel"):
                 bnbt = b.get("nbt") or {}
                 lt_ref = bnbt.get("LootTable")
-                if lt_ref:
+                if not lt_ref:
+                    errors.append(f"{tname} container {bname} at {b['pos']} missing LootTable binding")
+                else:
                     loot_bound_containers += 1
                     if lt_ref not in available_lts:
                         errors.append(f"{tname} container {bname} at {b['pos']} references missing LootTable {lt_ref}")
+                if "LootTableSeed" in bnbt:
+                    errors.append(f"{tname} container {bname} at {b['pos']} has hardcoded LootTableSeed")
+                if "Items" in bnbt:
+                    errors.append(f"{tname} container {bname} at {b['pos']} has baked Items NBT instead of clean LootTable")
     if loot_bound_containers == 0:
         errors.append("Expected LootTable bindings on chests/barrels across structures, found 0!")
     if len(errors) == cont_err:
