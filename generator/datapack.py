@@ -125,24 +125,26 @@ def _resolve_container_loot_table(struct_key: str, block_name: str) -> str:
         return f"{NAMESPACE}:chests/restricted_chest"
     if struct_key.startswith(("undercroft/", "hall/undercroft_", "rooms/uc_", "rooms/undercroft_")):
         return f"{NAMESPACE}:chests/undercroft_chest"
+    if struct_key.startswith(("modern/", "hall/modern_", "rooms/mod_")):
+        if block_name == "minecraft:chest":
+            return f"{NAMESPACE}:chests/modern_chest"
+        return f"{NAMESPACE}:chests/stacks_barrel"
+    if struct_key in ("hall/librarians_outpost", "rooms/outpost_hall_core"):
+        if block_name == "minecraft:chest":
+            return f"{NAMESPACE}:chests/outpost_chest"
+        return f"{NAMESPACE}:chests/stacks_barrel"
     if block_name == "minecraft:chest":
         return f"{NAMESPACE}:chests/normal_chest"
     return f"{NAMESPACE}:chests/stacks_barrel"
 
 
 def _apply_container_loot_tables(out: dict[str, StructureBuilder]) -> None:
-    """Enforce clean dynamic 1.20.1 LootTable NBT on every chest & barrel without fixed Items or LootTableSeed."""
+    """Enforce clean zone-routed 1.20.1 LootTable NBT on every chest & barrel without fixed Items or LootTableSeed."""
     for rel_key, sb in out.items():
         for pos, entry in list(sb.iter_blocks()):
             if entry.name not in ("minecraft:chest", "minecraft:barrel"):
                 continue
-            table_id: str | None = None
-            if entry.nbt is not None and isinstance(entry.nbt.value, dict):
-                lt_tag = entry.nbt.value.get("LootTable")
-                if lt_tag is not None and getattr(lt_tag, "value", None):
-                    table_id = str(lt_tag.value)
-            if not table_id:
-                table_id = _resolve_container_loot_table(rel_key, entry.name)
+            table_id = _resolve_container_loot_table(rel_key, entry.name)
             loot_nbt = Compound({
                 "id": String(entry.name),
                 "LootTable": String(table_id),

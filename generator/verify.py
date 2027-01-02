@@ -1077,7 +1077,7 @@ def verify_datapack(
         if not (data_root / "functions" / req_book_fn).exists():
             errors.append(f"Missing runtime book function: {req_book_fn}")
 
-    # Verify all 4 tiered Loot Tables exist, are valid MC 1.20.1 JSON, reference book mix, and EVERY container resolves!
+    # Verify all 6 tiered Loot Tables exist, are valid MC 1.20.1 JSON, reference book mix, and EVERY container resolves!
     lt_root = data_root / "loot_tables"
     available_lts: set[str] = set()
     for req_lt in (
@@ -1085,6 +1085,8 @@ def verify_datapack(
         "chests/normal_chest",
         "chests/restricted_chest",
         "chests/undercroft_chest",
+        "chests/modern_chest",
+        "chests/outpost_chest",
     ):
         lt_file = lt_root / f"{req_lt}.json"
         if not lt_file.exists():
@@ -1218,6 +1220,14 @@ def verify_datapack(
 
     cont_err = len(errors)
     loot_bound_containers = 0
+    expected_zone_chests: dict[str, str] = {
+        f"{namespace}:modern/catalog_terminal_hall": f"{namespace}:chests/modern_chest",
+        f"{namespace}:modern/dishu_iconography_gallery": f"{namespace}:chests/modern_chest",
+        f"{namespace}:rooms/mod_terminal_core": f"{namespace}:chests/modern_chest",
+        f"{namespace}:rooms/mod_gallery_core": f"{namespace}:chests/modern_chest",
+        f"{namespace}:hall/librarians_outpost": f"{namespace}:chests/outpost_chest",
+        f"{namespace}:rooms/outpost_hall_core": f"{namespace}:chests/outpost_chest",
+    }
     for tname, tmpl in templates.items():
         for b in tmpl.blocks:
             bname = tmpl.palette[b["state"]]["Name"]
@@ -1230,6 +1240,10 @@ def verify_datapack(
                     loot_bound_containers += 1
                     if lt_ref not in available_lts:
                         errors.append(f"{tname} container {bname} at {b['pos']} references missing LootTable {lt_ref}")
+                    if bname == "minecraft:chest" and tname in expected_zone_chests and lt_ref != expected_zone_chests[tname]:
+                        errors.append(
+                            f"{tname} chest at {b['pos']} expected {expected_zone_chests[tname]}, got {lt_ref}"
+                        )
                 if "LootTableSeed" in bnbt:
                     errors.append(f"{tname} container {bname} at {b['pos']} has hardcoded LootTableSeed")
                 if "Items" in bnbt:
