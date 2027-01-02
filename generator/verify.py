@@ -703,10 +703,16 @@ def verify_datapack(
         "functions/gen/stamp_undercroft_hub_arms.mcfunction",
         "functions/gen/stamp_undercroft_vault_arms.mcfunction",
         "functions/gen/check_modern_zone.mcfunction",
+        "functions/gen/eval_modern_arm_styles.mcfunction",
         "functions/gen/stamp_modern_tile.mcfunction",
         "functions/gen/stamp_modern_grand_arms.mcfunction",
         "functions/gen/stamp_modern_hub_arms.mcfunction",
         "functions/gen/stamp_modern_stacks_arms.mcfunction",
+        "functions/decor/spawn_painting.mcfunction",
+        "functions/decor/paint_0.mcfunction",
+        "functions/decor/paint_1.mcfunction",
+        "functions/decor/paint_2.mcfunction",
+        "functions/decor/paint_3.mcfunction",
         "functions/locate/restricted.mcfunction",
         "functions/locate/undercroft.mcfunction",
         "functions/locate/modern.mcfunction",
@@ -777,6 +783,7 @@ def verify_datapack(
         "stamp_undercroft_hub_arms.mcfunction",
         "stamp_undercroft_vault_arms.mcfunction",
         "check_modern_zone.mcfunction",
+        "eval_modern_arm_styles.mcfunction",
         "stamp_modern_tile.mcfunction",
         "stamp_modern_grand_arms.mcfunction",
         "stamp_modern_hub_arms.mcfunction",
@@ -904,6 +911,112 @@ def verify_datapack(
             errors.append(f"arms/mod_trans_g13_{d_name} outer Normal edge {outer_pos} expected green_carpet, got {mta.grid.get(outer_pos)}")
         if mta.grid.get(inner_pos) != "minecraft:white_carpet":
             errors.append(f"arms/mod_trans_g13_{d_name} inner Modern edge {inner_pos} expected white_carpet, got {mta.grid.get(inner_pos)}")
+
+    # Verify 24 Modern Bookshelf+Clerestory arms & 24 Windowless Art Exhibition arms (all 4 directions)
+    tier_specs = (
+        ("g6", 9, 6),
+        ("u6", 7, 6),
+        ("g13", 9, 13),
+        ("u13", 7, 13),
+        ("g19", 9, 19),
+        ("u20", 7, 20),
+    )
+    painting_dims = {"1x1": (1, 1), "2x1": (2, 1), "1x2": (1, 2), "2x2": (2, 2)}
+    facing_vecs = {
+        0: ((0, 1), (1, 0)),
+        1: ((-1, 0), (0, 1)),
+        2: ((0, -1), (-1, 0)),
+        3: ((1, 0), (0, -1)),
+    }
+    solid_backing = {"minecraft:white_concrete", "minecraft:smooth_quartz"}
+
+    for tier, width, length in tier_specs:
+        half_w = width // 2
+        for d_name in ("n", "e", "s", "w"):
+            exp_size = (width, 11, length) if d_name in ("n", "s") else (length, 11, width)
+            end_a = (half_w, 2, 0) if d_name in ("n", "s") else (0, 2, half_w)
+            end_b = (half_w, 2, length - 1) if d_name in ("n", "s") else (length - 1, 2, half_w)
+
+            # Variant A: Non-floor-to-ceiling window + chiseled bookshelves
+            bkey = f"arms/mod_books_{tier}_{d_name}"
+            if f"{namespace}:{bkey}" not in templates:
+                errors.append(f"Missing Modern bookshelf corridor template: {bkey}")
+            else:
+                bt = templates[f"{namespace}:{bkey}"]
+                if bt.size != exp_size:
+                    errors.append(f"{bkey} expected size {exp_size}, got {bt.size}")
+                if bt.grid.get(end_a) != "minecraft:white_carpet" or bt.grid.get(end_b) != "minecraft:white_carpet":
+                    errors.append(f"{bkey} missing flush white_carpet seam at ends {end_a}/{end_b}")
+                glass_ys = [pos[1] for pos, bname in bt.grid.items() if bname == "minecraft:white_stained_glass"]
+                if not glass_ys:
+                    errors.append(f"{bkey} missing clerestory white_stained_glass ribbon window")
+                elif min(glass_ys) < 5:
+                    errors.append(f"{bkey} has floor-to-ceiling glass below y=5 (min y={min(glass_ys)})")
+                shelf_count = 0
+                for blk in bt.blocks:
+                    pentry = bt.palette[blk["state"]]
+                    if pentry["Name"] != "minecraft:chiseled_bookshelf":
+                        continue
+                    pos = tuple(blk["pos"])
+                    shelf_count += 1
+                    props = pentry.get("Properties", {})
+                    if not any(str(props.get(f"slot_{i}_occupied")) == "true" for i in range(6)):
+                        errors.append(f"{bkey} chiseled_bookshelf at {pos} has zero occupied slots for gaze-fill")
+                    be_nbt = blk.get("nbt")
+                    if isinstance(be_nbt, dict) and "Items" in be_nbt:
+                        errors.append(f"{bkey} chiseled_bookshelf at {pos} must NOT contain Items NBT")
+                if shelf_count == 0:
+                    errors.append(f"{bkey} contains zero chiseled_bookshelf blocks")
+
+            # Variant B: Windowless art exhibition with MC 1.20.1 painting slots
+            akey = f"arms/mod_art_{tier}_{d_name}"
+            if f"{namespace}:{akey}" not in templates:
+                errors.append(f"Missing Modern art exhibition template: {akey}")
+            else:
+                at = templates[f"{namespace}:{akey}"]
+                if at.size != exp_size:
+                    errors.append(f"{akey} expected size {exp_size}, got {at.size}")
+                if at.grid.get(end_a) != "minecraft:white_carpet" or at.grid.get(end_b) != "minecraft:white_carpet":
+                    errors.append(f"{akey} missing flush white_carpet seam at ends {end_a}/{end_b}")
+                for pos, bname in at.grid.items():
+                    if bname in ("minecraft:white_stained_glass", "minecraft:white_stained_glass_pane"):
+                        errors.append(f"{akey} must be windowless, found {bname} at {pos}")
+                p_markers = [e for e in at.entities if "wl_painting_slot" in e.get("nbt", {}).get("Tags", [])]
+                if len(p_markers) < 2:
+                    errors.append(f"{akey} expected >=2 wl_painting_slot markers, found {len(p_markers)}")
+                occupied_air: set[tuple[int, int, int]] = set()
+                for ent in p_markers:
+                    tags = ent.get("nbt", {}).get("Tags", [])
+                    pf_tags = [t for t in tags if t.startswith("wl_pf_")]
+                    ps_tags = [t for t in tags if t.startswith("wl_ps_")]
+                    if len(pf_tags) != 1 or len(ps_tags) != 1:
+                        errors.append(f"{akey} painting marker missing/duplicate facing or size tags: {tags}")
+                        continue
+                    pf = int(pf_tags[0][len("wl_pf_"):])
+                    ps = ps_tags[0][len("wl_ps_"):]
+                    if pf not in facing_vecs or ps not in painting_dims:
+                        errors.append(f"{akey} invalid painting marker tags: {tags}")
+                        continue
+                    (nx, nz), (cx_v, cz_v) = facing_vecs[pf]
+                    pw, ph = painting_dims[ps]
+                    bx, by, bz = (int(c) for c in ent["blockPos"])
+                    for w_off in range(-((pw - 1) // 2), pw - ((pw - 1) // 2)):
+                        for h_off in range(-((ph - 1) // 2), ph - ((ph - 1) // 2)):
+                            ax, ay, az = bx + w_off * cx_v, by + h_off, bz + w_off * cz_v
+                            wx, wy, wz = ax - nx, ay, az - nz
+                            if not (0 <= ax < at.size[0] and 0 <= ay < at.size[1] and 0 <= az < at.size[2]):
+                                errors.append(f"{akey} painting air cell {(ax, ay, az)} out of bounds {at.size}")
+                                continue
+                            if not (0 <= wx < at.size[0] and 0 <= wy < at.size[1] and 0 <= wz < at.size[2]):
+                                errors.append(f"{akey} painting backing cell {(wx, wy, wz)} out of bounds {at.size}")
+                                continue
+                            if at.grid.get((ax, ay, az)) != "minecraft:air":
+                                errors.append(f"{akey} painting air cell {(ax, ay, az)} blocked by {at.grid.get((ax, ay, az))}")
+                            if at.grid.get((wx, wy, wz)) not in solid_backing:
+                                errors.append(f"{akey} painting backing cell {(wx, wy, wz)} not solid white wall: {at.grid.get((wx, wy, wz))}")
+                            if (ax, ay, az) in occupied_air:
+                                errors.append(f"{akey} overlapping paintings at {(ax, ay, az)}")
+                            occupied_air.add((ax, ay, az))
 
     # Verify all 17 Floor-1 and 17 Floor-2 maze templates match their exact bitmask edges AND preserve 12x12 courtyard corners!
     for m in range(1, 16):

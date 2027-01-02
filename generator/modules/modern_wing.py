@@ -19,7 +19,7 @@ from __future__ import annotations
 import random
 
 from ..resourcepack import DISHU_GLYPHS
-from ..structure import StructureBuilder, make_banner_nbt, make_dishu_sign_nbt
+from ..structure import StructureBuilder, make_banner_nbt, make_dishu_sign_nbt, make_painting_slot_marker_nbt
 from .arch_caps import (
     POOL_GALLERY_CONN,
     POOL_GROUND_CONN,
@@ -42,6 +42,15 @@ def _chiseled_props(facing: str) -> dict[str, str]:
     d: dict[str, str] = {"facing": facing}
     for i in range(6):
         d[f"slot_{i}_occupied"] = "true" if i in (0, 3) else "false"
+    return d
+
+
+def _chiseled_books_props(facing: str, rng: random.Random) -> dict[str, str]:
+    """1.20.1 chiseled_bookshelf blockstate with 3..5 occupied slots (no Items NBT for gaze-fill)."""
+    chosen = set(rng.sample(range(6), rng.randint(3, 5)))
+    d: dict[str, str] = {"facing": facing}
+    for i in range(6):
+        d[f"slot_{i}_occupied"] = "true" if i in chosen else "false"
     return d
 
 
@@ -1142,6 +1151,194 @@ def _build_modern_gallery_arm(length: int, seed: int) -> StructureBuilder:
     return sb
 
 
+def _build_modern_books_ground_arm(length: int, seed: int) -> StructureBuilder:
+    """Canonical North-facing 9x11xlength Non-Floor-to-Ceiling Window + Chiseled Bookshelf Ground Corridor."""
+    sb = StructureBuilder(9, 11, length, name=f"_tmp_mbgarm_{length}")
+    rng = random.Random(seed)
+    for z in range(length):
+        _carve_modern_ground_slice(sb, 4, 0, z, carpet="minecraft:white_carpet")
+        # Re-clear interior air x=1..7, y=2..8, then keep white_carpet strip flush
+        for y in range(2, 9):
+            for x in range(1, 8):
+                sb.set_block(x, y, z, "minecraft:air")
+        for dx in (-1, 0, 1):
+            sb.set_block(4 + dx, 2, z, "minecraft:white_carpet")
+
+        is_pillar = z == 0 or z == length - 1 or (z % 4 == 0 and 2 <= z <= length - 3)
+        for wx in (0, 8):
+            if is_pillar:
+                for y in range(2, 9):
+                    sb.set_block(wx, y, z, "minecraft:quartz_pillar", {"axis": "y"})
+            else:
+                for y in range(2, 5):
+                    sb.set_block(wx, y, z, "minecraft:white_concrete")
+                sb.set_block(wx, 5, z, "minecraft:smooth_quartz")
+                sb.set_block(wx, 6, z, "minecraft:white_stained_glass")
+                sb.set_block(wx, 7, z, "minecraft:white_stained_glass")
+                sb.set_block(wx, 8, z, "minecraft:white_concrete")
+
+        if 1 <= z <= length - 2:
+            is_divider = z % 4 == 0 and 2 <= z <= length - 3
+            for bx, facing in ((1, "east"), (7, "west")):
+                if is_divider:
+                    for y in range(2, 5):
+                        sb.set_block(bx, y, z, "minecraft:white_concrete")
+                else:
+                    for y in range(2, 5):
+                        sb.set_block(bx, y, z, "minecraft:chiseled_bookshelf", _chiseled_books_props(facing, rng))
+                sb.set_block(
+                    bx,
+                    5,
+                    z,
+                    "minecraft:smooth_quartz_slab",
+                    {"type": "bottom", "waterlogged": "false"},
+                )
+
+    if length >= 13:
+        _place_dishu_wall_sign(sb, 2, 4, 4, "east", ["STACKS"])
+        _place_dishu_wall_sign(sb, 6, 4, 8, "west", ["BOOK"])
+    sb.auto_connect()
+    return sb
+
+
+def _build_modern_books_gallery_arm(length: int, seed: int) -> StructureBuilder:
+    """Canonical North-facing 7x11xlength Non-Floor-to-Ceiling Window + Chiseled Bookshelf Upper Gallery."""
+    sb = StructureBuilder(7, 11, length, name=f"_tmp_mbuarm_{length}")
+    rng = random.Random(seed)
+    for z in range(length):
+        _carve_modern_gallery_slice(sb, 3, 0, z, carpet="minecraft:white_carpet")
+        for y in range(2, 8):
+            for x in range(1, 6):
+                sb.set_block(x, y, z, "minecraft:air")
+        sb.set_block(3, 2, z, "minecraft:white_carpet")
+
+        is_pillar = z == 0 or z == length - 1 or (z % 4 == 0 and 2 <= z <= length - 3)
+        for wx in (0, 6):
+            if is_pillar:
+                for y in range(2, 8):
+                    sb.set_block(wx, y, z, "minecraft:quartz_pillar", {"axis": "y"})
+            else:
+                for y in range(2, 5):
+                    sb.set_block(wx, y, z, "minecraft:white_concrete")
+                sb.set_block(wx, 5, z, "minecraft:white_stained_glass")
+                sb.set_block(wx, 6, z, "minecraft:white_stained_glass")
+                sb.set_block(wx, 7, z, "minecraft:white_concrete")
+
+        if 1 <= z <= length - 2:
+            is_divider = z % 4 == 0 and 2 <= z <= length - 3
+            for bx, facing in ((1, "east"), (5, "west")):
+                if is_divider:
+                    for y in range(2, 5):
+                        sb.set_block(bx, y, z, "minecraft:white_concrete")
+                else:
+                    for y in range(2, 5):
+                        sb.set_block(bx, y, z, "minecraft:chiseled_bookshelf", _chiseled_books_props(facing, rng))
+    sb.auto_connect()
+    return sb
+
+
+def _build_modern_art_ground_arm(length: int, seed: int) -> StructureBuilder:
+    """Canonical North-facing 9x11xlength Windowless Art Exhibition Ground Corridor."""
+    sb = StructureBuilder(9, 11, length, name=f"_tmp_magarm_{length}")
+    _ = random.Random(seed)
+    for z in range(length):
+        _carve_modern_ground_slice(sb, 4, 0, z, carpet="minecraft:white_carpet")
+        for y in range(2, 9):
+            for x in range(1, 8):
+                sb.set_block(x, y, z, "minecraft:air")
+        for dx in (-1, 0, 1):
+            sb.set_block(4 + dx, 2, z, "minecraft:white_carpet")
+
+        is_end = z == 0 or z == length - 1
+        for wx in (0, 8):
+            if is_end:
+                for y in range(2, 9):
+                    sb.set_block(wx, y, z, "minecraft:quartz_pillar", {"axis": "y"})
+            else:
+                sb.set_block(wx, 2, z, "minecraft:smooth_quartz")
+                for y in range(3, 7):
+                    sb.set_block(wx, y, z, "minecraft:white_concrete")
+                sb.set_block(wx, 7, z, "minecraft:smooth_quartz")
+                sb.set_block(wx, 8, z, "minecraft:white_concrete")
+
+    painting_plans: dict[int, list[tuple[int, int, int, int, str]]] = {
+        6: [
+            (1, 3, 3, 3, "2x2"),
+            (7, 3, 2, 1, "2x2"),
+        ],
+        13: [
+            (1, 3, 4, 3, "2x2"),
+            (1, 4, 10, 3, "2x1"),
+            (7, 4, 3, 1, "2x1"),
+            (7, 3, 9, 1, "2x2"),
+        ],
+        19: [
+            (1, 3, 4, 3, "2x2"),
+            (1, 4, 10, 3, "2x1"),
+            (1, 3, 15, 3, "1x2"),
+            (7, 3, 3, 1, "1x2"),
+            (7, 3, 9, 1, "2x2"),
+            (7, 4, 15, 1, "2x1"),
+        ],
+    }
+    for px, py, pz, facing, size_class in painting_plans.get(length, []):
+        sb.add_entity(px + 0.5, py + 0.5, pz + 0.5, (px, py, pz), make_painting_slot_marker_nbt(facing, size_class))
+        sb.set_block(px, 8, pz, "minecraft:end_rod", {"facing": "down"})
+
+    sb.auto_connect()
+    return sb
+
+
+def _build_modern_art_gallery_arm(length: int, seed: int) -> StructureBuilder:
+    """Canonical North-facing 7x11xlength Windowless Art Exhibition Upper Gallery Corridor."""
+    sb = StructureBuilder(7, 11, length, name=f"_tmp_mauarm_{length}")
+    _ = random.Random(seed)
+    for z in range(length):
+        _carve_modern_gallery_slice(sb, 3, 0, z, carpet="minecraft:white_carpet")
+        for y in range(2, 8):
+            for x in range(1, 6):
+                sb.set_block(x, y, z, "minecraft:air")
+        sb.set_block(3, 2, z, "minecraft:white_carpet")
+
+        is_end = z == 0 or z == length - 1
+        for wx in (0, 6):
+            if is_end:
+                for y in range(2, 8):
+                    sb.set_block(wx, y, z, "minecraft:quartz_pillar", {"axis": "y"})
+            else:
+                sb.set_block(wx, 2, z, "minecraft:smooth_quartz")
+                for y in range(3, 7):
+                    sb.set_block(wx, y, z, "minecraft:white_concrete")
+                sb.set_block(wx, 7, z, "minecraft:smooth_quartz")
+
+    painting_plans: dict[int, list[tuple[int, int, int, int, str]]] = {
+        6: [
+            (1, 4, 3, 3, "2x1"),
+            (5, 4, 2, 1, "2x1"),
+        ],
+        13: [
+            (1, 4, 4, 3, "2x1"),
+            (1, 3, 9, 3, "1x2"),
+            (5, 3, 3, 1, "1x2"),
+            (5, 4, 9, 1, "2x1"),
+        ],
+        20: [
+            (1, 3, 4, 3, "2x2"),
+            (1, 4, 10, 3, "1x1"),
+            (1, 4, 16, 3, "2x1"),
+            (5, 4, 3, 1, "2x1"),
+            (5, 3, 10, 1, "2x2"),
+            (5, 4, 16, 1, "1x1"),
+        ],
+    }
+    for px, py, pz, facing, size_class in painting_plans.get(length, []):
+        sb.add_entity(px + 0.5, py + 0.5, pz + 0.5, (px, py, pz), make_painting_slot_marker_nbt(facing, size_class))
+        sb.set_block(px, 7, pz, "minecraft:end_rod", {"facing": "down"})
+
+    sb.auto_connect()
+    return sb
+
+
 def _apply_modern_bleed_ground(sb: StructureBuilder, mid: int) -> None:
     """Surreal white-material dither bleed into Normal Library ground half (z = mid-d)."""
     floor_pattern = {
@@ -1439,11 +1636,11 @@ def _build_modern_gallery_cap() -> StructureBuilder:
 
 
 # =============================================================================
-# 12. EXPORTER — 61 TEMPLATES
+# 12. EXPORTER — 107 TEMPLATES
 # =============================================================================
 
 def build_all_modern_wing() -> dict[str, StructureBuilder]:
-    """Export Modern Wing standalone halls/hubs, macro cores, pre-baked arms, transitions & caps (59 templates)."""
+    """Export Modern Wing standalone halls/hubs, macro cores, pre-baked arms (panoramic, books, art), transitions & caps (107 templates)."""
     out: dict[str, StructureBuilder] = {}
 
     grand = build_modern_grand_hall()
@@ -1485,6 +1682,22 @@ def build_all_modern_wing() -> dict[str, StructureBuilder]:
     mg19 = _build_modern_ground_arm(19, seed=6205)
     mu20 = _build_modern_gallery_arm(20, seed=6206)
 
+    # Non-floor-to-ceiling window + chiseled bookshelf arms
+    mbg6 = _build_modern_books_ground_arm(6, seed=6401)
+    mbu6 = _build_modern_books_gallery_arm(6, seed=6402)
+    mbg13 = _build_modern_books_ground_arm(13, seed=6403)
+    mbu13 = _build_modern_books_gallery_arm(13, seed=6404)
+    mbg19 = _build_modern_books_ground_arm(19, seed=6405)
+    mbu20 = _build_modern_books_gallery_arm(20, seed=6406)
+
+    # Windowless art exhibition arms
+    mag6 = _build_modern_art_ground_arm(6, seed=6501)
+    mau6 = _build_modern_art_gallery_arm(6, seed=6502)
+    mag13 = _build_modern_art_ground_arm(13, seed=6503)
+    mau13 = _build_modern_art_gallery_arm(13, seed=6504)
+    mag19 = _build_modern_art_ground_arm(19, seed=6505)
+    mau20 = _build_modern_art_gallery_arm(20, seed=6506)
+
     # Surreal material-bleed transition arms
     mtg13 = _build_modern_transition_ground_arm(13, seed=6301)
     mtu13 = _build_modern_transition_gallery_arm(13, seed=6302)
@@ -1513,6 +1726,44 @@ def build_all_modern_wing() -> dict[str, StructureBuilder]:
         )
         out[f"arms/mod_u20_{d_name}"] = mu20.rotated_copy(
             rot, f"arms/mod_u20_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+
+        out[f"arms/mod_books_g6_{d_name}"] = mbg6.rotated_copy(
+            rot, f"arms/mod_books_g6_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_books_u6_{d_name}"] = mbu6.rotated_copy(
+            rot, f"arms/mod_books_u6_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_books_g13_{d_name}"] = mbg13.rotated_copy(
+            rot, f"arms/mod_books_g13_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_books_u13_{d_name}"] = mbu13.rotated_copy(
+            rot, f"arms/mod_books_u13_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_books_g19_{d_name}"] = mbg19.rotated_copy(
+            rot, f"arms/mod_books_g19_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_books_u20_{d_name}"] = mbu20.rotated_copy(
+            rot, f"arms/mod_books_u20_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+
+        out[f"arms/mod_art_g6_{d_name}"] = mag6.rotated_copy(
+            rot, f"arms/mod_art_g6_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_art_u6_{d_name}"] = mau6.rotated_copy(
+            rot, f"arms/mod_art_u6_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_art_g13_{d_name}"] = mag13.rotated_copy(
+            rot, f"arms/mod_art_g13_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_art_u13_{d_name}"] = mau13.rotated_copy(
+            rot, f"arms/mod_art_u13_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_art_g19_{d_name}"] = mag19.rotated_copy(
+            rot, f"arms/mod_art_g19_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
+        )
+        out[f"arms/mod_art_u20_{d_name}"] = mau20.rotated_copy(
+            rot, f"arms/mod_art_u20_{d_name}", replace_jigsaw_with="minecraft:white_carpet"
         )
 
         out[f"arms/mod_trans_g13_{d_name}"] = mtg13.rotated_copy(

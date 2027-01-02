@@ -737,6 +737,36 @@ def resolve_module_label(key: str) -> str:
         }
         return f"{tier_map[tier]}（{d_cn}）"
 
+    # 现代馆非落地窗雕纹书架连廊 (arms/mod_books_*)
+    if key.startswith("arms/mod_books_"):
+        body = key[len("arms/mod_books_"):]
+        tier, d = body.split("_", 1)
+        d_cn = _DIR_CN[d]
+        tier_map = {
+            "g6": "现代馆大厅底层非落地窗雕纹书架廊臂·6格",
+            "u6": "现代馆大厅二层非落地窗雕纹书架廊桥·6格",
+            "g13": "现代馆底层非落地窗雕纹书架连廊·短段13格",
+            "g19": "现代馆底层非落地窗雕纹书架连廊·长段19格",
+            "u13": "现代馆二层非落地窗雕纹书架廊桥·短段13格",
+            "u20": "现代馆二层非落地窗雕纹书架廊桥·长段20格",
+        }
+        return f"{tier_map[tier]}（{d_cn}）"
+
+    # 现代馆无窗艺术展览走廊 (arms/mod_art_*)
+    if key.startswith("arms/mod_art_"):
+        body = key[len("arms/mod_art_"):]
+        tier, d = body.split("_", 1)
+        d_cn = _DIR_CN[d]
+        tier_map = {
+            "g6": "现代馆大厅底层无窗艺术展览廊臂·6格",
+            "u6": "现代馆大厅二层无窗艺术展览廊桥·6格",
+            "g13": "现代馆底层无窗艺术展览走廊·短段13格",
+            "g19": "现代馆底层无窗艺术展览走廊·长段19格",
+            "u13": "现代馆二层无窗艺术展览廊桥·短段13格",
+            "u20": "现代馆二层无窗艺术展览廊桥·长段20格",
+        }
+        return f"{tier_map[tier]}（{d_cn}）"
+
     # 现代馆全景白玻璃连廊 (arms/mod_*)
     if key.startswith("arms/mod_"):
         body = key[len("arms/mod_"):]

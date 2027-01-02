@@ -4,6 +4,7 @@ auto-connection of fences/walls/panes, and strict 1.20.1 block validation.
 
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -598,6 +599,61 @@ def make_banner_nbt(patterns: list[tuple[int, str]]) -> Tag:
     })
 
 
+PAINTING_SIZE_DIMS: dict[str, tuple[int, int]] = {
+    "1x1": (1, 1),
+    "2x1": (2, 1),
+    "1x2": (1, 2),
+    "2x2": (2, 2),
+}
+
+
+def make_painting_slot_marker_nbt(facing: int, size_class: str) -> Tag:
+    """Create a marker entity NBT for a runtime 1.20.1 painting slot (0=S, 1=W, 2=N, 3=E)."""
+    if facing not in (0, 1, 2, 3):
+        raise ValueError(f"Invalid painting facing {facing}; expected 0, 1, 2, or 3")
+    if size_class not in PAINTING_SIZE_DIMS:
+        raise ValueError(f"Invalid painting size_class '{size_class}'; expected one of {sorted(PAINTING_SIZE_DIMS)}")
+    return Compound({
+        "id": String("minecraft:marker"),
+        "Tags": List(
+            TAG_STRING,
+            [String("wl_painting_slot"), String(f"wl_pf_{facing}"), String(f"wl_ps_{size_class}")],
+        ),
+    })
+
+
+def _rotate_entity_nbt_cw(nbt: Tag, steps: int) -> Tag:
+    """Rotate directional entity NBT fields clockwise by `steps` quarter turns."""
+    rot = steps % 4
+    if rot == 0 or not isinstance(nbt.value, dict):
+        return nbt
+    cloned = copy.deepcopy(nbt)
+    fields: dict[str, Tag] = dict(cloned.value)
+    ent_id_tag = fields.get("id")
+    ent_id = str(ent_id_tag.value) if ent_id_tag is not None else ""
+    if ent_id == "minecraft:marker" and "Tags" in fields:
+        tags_tag = fields["Tags"]
+        if isinstance(tags_tag.value, tuple) and len(tags_tag.value) == 2:
+            elem_type, items = tags_tag.value
+            new_items: list[Tag] = []
+            changed = False
+            for item in items:
+                val = str(item.value)
+                if len(val) == 7 and val.startswith("wl_pf_") and val[6] in "0123":
+                    new_items.append(String(f"wl_pf_{(int(val[6]) + rot) % 4}"))
+                    changed = True
+                else:
+                    new_items.append(item)
+            if changed:
+                fields["Tags"] = List(elem_type, new_items)
+                return Compound(fields)
+    elif ent_id == "minecraft:painting" and "facing" in fields:
+        facing_val = int(fields["facing"].value)
+        fields["facing"] = Byte((facing_val + rot) % 4)
+        return Compound(fields)
+    return cloned
+
+
 @dataclass(frozen=True)
 class BlockEntry:
     name: str
@@ -703,7 +759,13 @@ class StructureBuilder:
                     ex, ez = cur_sz - ez, ex
                     bpx, bpz = cur_sz - 1 - bpz, bpx
                     cur_sx, cur_sz = cur_sz, cur_sx
-                self.add_entity(ox + ex, oy + ey, oz + ez, (ox + bpx, oy + bpy, oz + bpz), ent["nbt"])
+                self.add_entity(
+                    ox + ex,
+                    oy + ey,
+                    oz + ez,
+                    (ox + bpx, oy + bpy, oz + bpz),
+                    _rotate_entity_nbt_cw(ent["nbt"], steps),
+                )
 
     def iter_blocks(self) -> Iterator[tuple[tuple[int, int, int], BlockEntry]]:
         """Yield `(pos, BlockEntry)` pairs without exposing internal storage directly."""
