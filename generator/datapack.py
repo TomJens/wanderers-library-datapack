@@ -62,8 +62,9 @@ from .structure import StructureBuilder
 
 NAMESPACE = "wanderers_library"
 PACK_FORMAT_1_20_1 = 15
-OVERRIDES_DIR = Path(__file__).resolve().parent.parent / "overrides" / "structures"
-LOOT_TABLES_SRC_DIR = Path(__file__).resolve().parent.parent / "overrides" / "loot_tables"
+REPO_ROOT = Path(__file__).resolve().parent.parent
+OVERRIDES_DIR = REPO_ROOT / "overrides" / "structures"
+LOOT_TABLES_SRC_DIR = REPO_ROOT / "overrides" / "loot_tables"
 
 # Maps source hub/hall templates to their Jigsaw-stripped macro-grid room core & threshold carpet.
 _DERIVED_ROOM_CORES: dict[str, tuple[str, str]] = {
@@ -251,6 +252,12 @@ def export_datapack(
             }
         },
     )
+
+    # 1b. Bundle LICENSE & CC BY-SA 3.0 ATTRIBUTION notice into the datapack root
+    for notice_name in ("LICENSE", "ATTRIBUTION.md"):
+        src_notice = REPO_ROOT / notice_name
+        if src_notice.exists():
+            shutil.copy2(src_notice, out_dir / notice_name)
 
     data_root = out_dir / "data" / NAMESPACE
 

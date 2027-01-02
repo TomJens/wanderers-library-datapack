@@ -31,7 +31,7 @@ from generator.resourcepack import export_resourcepack
 from generator.verify import render_ascii_views, verify_datapack
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_VERSION = "0.5.2"
+DEFAULT_VERSION = "0.5.5"
 SEMVER_RE = re.compile(r"^0\.\d+\.\d+$")
 
 

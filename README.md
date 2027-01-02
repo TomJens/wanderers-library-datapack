@@ -47,7 +47,14 @@ python build.py --version 0.3.2 --update-rp
 - `dist/wanderers_library_1.20.1_resourcepack.zip`
 - `preview/index.html`（离线结构预览器）
 
-## 许可协议
+## 许可协议与版权署名
 
-- 本项目源码采用 [MIT License](LICENSE) 开源。
-- “被放逐者之图书馆（The Wanderers' Library）”世界观设定源自 SCP 基金会社区，相关衍生设定遵循 [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) 协议。
+本项目采用**代码与内容分离的双许可**方式，请按文件类型遵守对应协议：
+
+| 范围 | 适用协议 | 说明 |
+| :--- | :--- | :--- |
+| 原创程序代码与构建脚本（`build.py`、`generator/`、`preview/` 等） | [MIT License](LICENSE) | 仅适用于本项目的原创代码与工具，**不覆盖**下列 CC BY-SA 3.0 内容。 |
+| “被放逐者之图书馆”衍生设定、建筑文案、结构模板与内置书库正文（`overrides/books.json`、生成的 `data/wanderers_library/loot_tables/books/`） | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | 源自被放逐者之图书馆（The Wanderers' Library）与 SCP 基金会社区，任何二次分发与改编须保留署名并以相同方式共享（ShareAlike）。 |
+
+- **内置典籍来源与完整署名说明**：详见 [ATTRIBUTION.md](ATTRIBUTION.md)。
+- **二次分发提醒**：若将本数据包收录进整合包或进行二次修改发布，请同时保留数据包内的 `LICENSE` 与 `ATTRIBUTION.md`，并对 CC BY-SA 3.0 内容继续采用相同协议发布。

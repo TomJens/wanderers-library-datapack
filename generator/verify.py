@@ -132,6 +132,18 @@ def verify_datapack(
         else:
             report.append("[OK] pack.mcmeta -> pack_format = 15 (MC 1.20.1)")
 
+    # 1b. Verify LICENSE & CC BY-SA 3.0 ATTRIBUTION notice are bundled at datapack root
+    lic_path = datapack_dir / "LICENSE"
+    attr_path = datapack_dir / "ATTRIBUTION.md"
+    if not lic_path.exists() or lic_path.stat().st_size == 0:
+        errors.append("Missing or empty LICENSE at datapack root")
+    if not attr_path.exists() or attr_path.stat().st_size == 0:
+        errors.append("Missing or empty ATTRIBUTION.md at datapack root")
+    elif "CC BY-SA 3.0" not in attr_path.read_text(encoding="utf-8"):
+        errors.append("ATTRIBUTION.md must declare CC BY-SA 3.0 attribution notice")
+    else:
+        report.append("[OK] Bundled LICENSE & ATTRIBUTION.md (CC BY-SA 3.0) at datapack root")
+
     data_root = datapack_dir / "data" / namespace
     struct_dir = data_root / "structures"
     pool_dir = data_root / "worldgen" / "template_pool"

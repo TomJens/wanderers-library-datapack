@@ -38,5 +38,8 @@ description: Standing project rules for Wanderers' Library MC 1.20.1 Datapack & 
 
 ## 5. Communication & Workflow Discipline
 - **Local Git Checkpoints**: After every completed round of file edits (and after passing `python build.py` verification when code/structures change), automatically stage and create a small, descriptive local `git commit` to record history. NEVER run `git push` or create GitHub Releases unless the user explicitly asks.
+- **GitHub Push vs. Release Policy**:
+  - When the user asks to push to GitHub ("推送到 GitHub") without explicitly asking for a Release, push `main` and push the version tag (`v0.X.X`) ONLY — do **NOT** create or publish a GitHub Release.
+  - Only create/publish a GitHub Release when the user explicitly asks to push/publish a Release ("推送 Release" / "发布 Release"), and **always let the user write/provide the release notes (更新日志)** before running `gh release create` (complete the build, local commit, tag, and `git push` first, then pause and wait for the user's release notes text before creating the Release).
 - When the user asks for opinions or feasibility before acting ("只回答好不好/做不做得到，不要直接开干"), answer concisely and wait for confirmation without modifying gameplay code or bumping versions.
 - Respond concisely in Chinese with clickable `file:///` links to referenced files.
