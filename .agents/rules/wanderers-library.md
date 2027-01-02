@@ -37,5 +37,6 @@ description: Standing project rules for Wanderers' Library MC 1.20.1 Datapack & 
 - **Verification**: Always run `python build.py` (which runs `verify_datapack`: strict 1.20.1 blocklist, Jigsaw zero-collision, macro-tile edge alignment, and `canSurvive` checks so zero lanterns/candles/ladders/carpets drop).
 
 ## 5. Communication & Workflow Discipline
+- **Local Git Checkpoints**: After every completed round of file edits (and after passing `python build.py` verification when code/structures change), automatically stage and create a small, descriptive local `git commit` to record history. NEVER run `git push` or create GitHub Releases unless the user explicitly asks.
 - When the user asks for opinions or feasibility before acting ("只回答好不好/做不做得到，不要直接开干"), answer concisely and wait for confirmation without modifying gameplay code or bumping versions.
 - Respond concisely in Chinese with clickable `file:///` links to referenced files.
