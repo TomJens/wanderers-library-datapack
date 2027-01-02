@@ -165,11 +165,11 @@ def build_librarians_outpost() -> StructureBuilder:
         sb.set_block(ox0, 2, oz0, "minecraft:dark_oak_planks")
         sb.set_block(ox0, 3, oz0, "minecraft:lantern", {"hanging": "false", "waterlogged": "false"})
         sb.set_block(ox0 + sign, 2, oz0, "minecraft:cartography_table" if sign < 0 else "minecraft:barrel")
-        sb.set_block(ox0, 2, oz0 + sign, "minecraft:brewing_stand" if sign < 0 else "minecraft:chest")
+        sb.set_block(ox0 + sign, 2, oz0 - sign, "minecraft:brewing_stand" if sign < 0 else "minecraft:chest")
         place_chair(sb, ox0 - sign, 2, oz0, "east" if sign < 0 else "west", "spruce")
-        # Duty rest bunk (cyan & white wool)
-        sb.set_block(ox0 + sign, 2, oz0 - sign, "minecraft:cyan_wool")
-        sb.set_block(ox0 + sign, 2, oz0 - sign * 2 if abs(oz0 - sign * 2 - oz0) <= 1 else oz0 + sign, "minecraft:white_wool")
+        # Contiguous 2-block duty rest bunk along back wall (cyan wool + white wool pillow)
+        sb.set_block(ox0, 2, oz0 + sign, "minecraft:cyan_wool")
+        sb.set_block(ox0 + sign, 2, oz0 + sign, "minecraft:white_wool")
 
     # 6. TEMPORARY HOLDING & DISCIPLINARY CELLS (临时违规者拘留/惩罚区) in NE (+6..+11, -11..-6) & SW (-11..-6, +6..+11)!
     detain_book = make_written_book_nbt(

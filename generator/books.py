@@ -609,13 +609,13 @@ def write_books_json(config: dict[str, Any], path: Path = BOOKS_JSON_PATH) -> No
     os.replace(tmp_path, path)
 
 
-def ensure_books_config(
+def prepare_books_config(
     structures: dict[str, "StructureBuilder"],
     *,
     rebuild_corpus: bool = False,
     path: Path = BOOKS_JSON_PATH,
-) -> dict[str, Any]:
-    """Load `overrides/books.json`, bootstrapping or rebuilding the corpus gracefully."""
+) -> tuple[dict[str, Any], bool]:
+    """Load `overrides/books.json` and return `(config, need_write)` without mutating disk."""
     existing: dict[str, Any] | None = None
     if path.exists():
         existing = json.loads(path.read_text(encoding="utf-8"))
@@ -663,7 +663,22 @@ def ensure_books_config(
     max_pages = int(settings.get("max_pages_per_volume", MAX_PAGES_PER_VOLUME))
     corpus_dir = ROOT_DIR / str(settings.get("corpus_source_dir", "books/wanderers_txt"))
     has_existing_corpus = existing is not None and "corpus" in existing
-    if rebuild_corpus or not has_existing_corpus:
+    if rebuild_corpus:
+        if not corpus_dir.exists():
+            raise FileNotFoundError(
+                f"Cannot rebuild books corpus: source directory not found ({corpus_dir}). "
+                f"Existing {path} was left untouched."
+            )
+        source_count, corpus = import_wanderers_corpus(corpus_dir, max_pages=max_pages)
+        if source_count == 0 or not corpus:
+            raise RuntimeError(
+                f"Cannot rebuild books corpus: no readable .txt sources found in {corpus_dir}. "
+                f"Existing {path} was left untouched."
+            )
+        settings["corpus_source_count"] = source_count
+        settings["corpus_volume_count"] = len(corpus)
+        need_write = True
+    elif not has_existing_corpus:
         if corpus_dir.exists():
             source_count, corpus = import_wanderers_corpus(corpus_dir, max_pages=max_pages)
             settings["corpus_source_count"] = source_count
@@ -683,7 +698,19 @@ def ensure_books_config(
         "short_books": short_books,
         "corpus": corpus,
     }
-    if need_write:
+    return config, need_write
+
+
+def ensure_books_config(
+    structures: dict[str, "StructureBuilder"],
+    *,
+    rebuild_corpus: bool = False,
+    path: Path = BOOKS_JSON_PATH,
+    persist: bool = True,
+) -> dict[str, Any]:
+    """Load `overrides/books.json`, bootstrapping or rebuilding the corpus gracefully."""
+    config, need_write = prepare_books_config(structures, rebuild_corpus=rebuild_corpus, path=path)
+    if persist and need_write:
         write_books_json(config, path)
     return config
 

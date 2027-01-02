@@ -9,8 +9,9 @@ from pathlib import Path
 
 from .books import (
     apply_books_to_structures,
-    ensure_books_config,
     export_book_loot_tables,
+    prepare_books_config,
+    write_books_json,
 )
 from .nbt import Compound, String
 from .dimension_pack import export_dimension_and_portal_system
@@ -173,6 +174,7 @@ def build_all_structures(
     *,
     rebuild_books: bool = False,
     apply_book_config: bool = True,
+    pending_books_out: list[dict] | None = None,
 ) -> tuple[dict[str, StructureBuilder], dict | None]:
     """Build all modular structures + 47x47 infinite-dimension macro-tiles."""
     out: dict[str, StructureBuilder] = {
@@ -214,7 +216,12 @@ def build_all_structures(
     _apply_structure_overrides(out)
     books_config: dict | None = None
     if apply_book_config:
-        books_config = ensure_books_config(out, rebuild_corpus=rebuild_books)
+        books_config, need_write = prepare_books_config(out, rebuild_corpus=rebuild_books)
+        if need_write:
+            if pending_books_out is not None:
+                pending_books_out.append(books_config)
+            else:
+                write_books_json(books_config)
         apply_books_to_structures(out, books_config)
     _apply_container_loot_tables(out)
     return out, books_config
@@ -225,9 +232,14 @@ def export_datapack(
     zip_path: Path | None = None,
     *,
     rebuild_books: bool = False,
+    pending_books_out: list[dict] | None = None,
 ) -> dict[str, StructureBuilder]:
     """Generate a complete Minecraft 1.20.1 Jigsaw datapack directory (and optional .zip)."""
-    structures, books_config = build_all_structures(rebuild_books=rebuild_books, apply_book_config=True)
+    structures, books_config = build_all_structures(
+        rebuild_books=rebuild_books,
+        apply_book_config=True,
+        pending_books_out=pending_books_out,
+    )
 
     # 1. pack.mcmeta (MC 1.20.1 -> pack_format 15)
     _write_json(

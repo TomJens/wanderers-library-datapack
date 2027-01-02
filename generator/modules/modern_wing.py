@@ -109,7 +109,10 @@ def _place_modern_banner(
 
 
 def _place_floor_plate(sb: StructureBuilder, x: int, y: int, z: int, kind: str) -> None:
-    sb.set_block(x, y, z, kind, {"powered": "false"})
+    if kind in ("minecraft:heavy_weighted_pressure_plate", "minecraft:light_weighted_pressure_plate"):
+        sb.set_block(x, y, z, kind, {"power": "0"})
+    else:
+        sb.set_block(x, y, z, kind, {"powered": "false"})
 
 
 def _place_floor_button(sb: StructureBuilder, x: int, y: int, z: int, facing: str = "north") -> None:

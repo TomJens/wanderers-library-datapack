@@ -24,13 +24,14 @@ import shutil
 import zipfile
 from pathlib import Path
 
+from generator.books import write_books_json
 from generator.datapack import export_datapack
 from generator.preview import generate_preview_html
 from generator.resourcepack import export_resourcepack
 from generator.verify import render_ascii_views, verify_datapack
 
 ROOT = Path(__file__).resolve().parent
-DEFAULT_VERSION = "0.5.1"
+DEFAULT_VERSION = "0.5.2"
 SEMVER_RE = re.compile(r"^0\.\d+\.\d+$")
 
 
@@ -88,14 +89,22 @@ def main() -> None:
         shutil.rmtree(staging_rp)
 
     need_rp = bool(args.update_rp or not rp_zip.exists() or not rp_dir.exists())
+    pending_books: list[dict] = []
     try:
-        structures = export_datapack(staging_dp, zip_path=None, rebuild_books=args.rebuild_books)
+        structures = export_datapack(
+            staging_dp,
+            zip_path=None,
+            rebuild_books=args.rebuild_books,
+            pending_books_out=pending_books,
+        )
         if need_rp:
             export_resourcepack(staging_rp, zip_path=None)
         rp_check_dir = staging_rp if need_rp else rp_dir
         report = verify_datapack(staging_dp, resourcepack_dir=rp_check_dir)
 
-        # 2. Verification passed cleanly -> promote staging dirs & package archives atomically!
+        # 2. Verification passed cleanly -> persist deferred books.json, promote staging dirs & package archives atomically!
+        if pending_books:
+            write_books_json(pending_books[-1])
         if latest_dir.exists():
             shutil.rmtree(latest_dir)
         os.replace(staging_dp, latest_dir)

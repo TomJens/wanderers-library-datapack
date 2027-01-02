@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -158,6 +159,10 @@ def verify_datapack(
             bname = p["Name"]
             if bname not in VALID_1_20_1_BLOCKS:
                 errors.append(f"{rel}.nbt palette[{i}] invalid 1.20.1 block: {bname}")
+            if bname in ("minecraft:heavy_weighted_pressure_plate", "minecraft:light_weighted_pressure_plate"):
+                props = p.get("Properties", {})
+                if "powered" in props or "power" not in props:
+                    errors.append(f"{rel}.nbt palette[{i}] {bname} must use `power` property (not `powered`): {props}")
 
         blocks = data["blocks"]
         jigsaws: list[dict[str, Any]] = []
@@ -793,9 +798,10 @@ def verify_datapack(
     ):
         txt = _read_fn(data_root / "functions" / "gen" / fn_check, errors, f"gen/{fn_check}")
         if txt is not None:
-            for bad_rot in ("clockwise_90", "counterclockwise_90", "clockwise_180"):
-                if bad_rot in txt:
-                    errors.append(f"{fn_check} uses `{bad_rot}` instead of pre-baked `none none`!")
+            for line in txt.splitlines():
+                m_rot = re.search(r"\bplace\s+template\s+\S+\s+\S+\s+\S+\s+\S+\s+(\S+)", line)
+                if m_rot and m_rot.group(1) != "none":
+                    errors.append(f"{fn_check} uses rotation `{m_rot.group(1)}` instead of pre-baked `none none`!")
 
     # Verify NO generator cursor function ever summons at hardcoded `0 64 0` (breaks once chunk (0,0) unloads!)
     for cursor_fn in ("check_and_place_tile.mcfunction", "check_and_place_courtyard.mcfunction"):
@@ -805,8 +811,11 @@ def verify_datapack(
 
     # Verify first-entry arrival safety, negative-coord return floor, full 10-block portal integrity & exact destroy box
     fa_txt = _read_fn(data_root / "functions" / "portal" / "finish_arrival.mcfunction", errors, "portal/finish_arrival.mcfunction")
-    if fa_txt is not None and ("x=23,y=66,z=23" not in fa_txt or "run tp @s 23.5 66.0 10.5" not in fa_txt):
-        errors.append("finish_arrival.mcfunction must pin arriving players and use absolute origin coords x=23,y=66,z=23!")
+    if fa_txt is not None:
+        if "x=23,y=66,z=23" not in fa_txt or "run tp @s 23.5 66.0 10.5" not in fa_txt:
+            errors.append("finish_arrival.mcfunction must pin arriving players and use absolute origin coords x=23,y=66,z=23!")
+        if "wl_arrive_t matches 60.." not in fa_txt:
+            errors.append("finish_arrival.mcfunction must enforce bounded `wl_arrive_t matches 60..` arrival timeout!")
 
     enter_txt = _read_fn(data_root / "functions" / "portal" / "enter_library.mcfunction", errors, "portal/enter_library.mcfunction")
     if enter_txt is not None and "execute align xyz run summon minecraft:marker" not in enter_txt:
@@ -822,6 +831,15 @@ def verify_datapack(
     if destroy_txt is not None:
         if "distance=..3.2" in destroy_txt or "dx=1,dy=2,dz=0" not in destroy_txt or "dx=0,dy=2,dz=1" not in destroy_txt:
             errors.append("destroy_portal.mcfunction must kill portal FX via exact doorway `dx/dy/dz` bounding boxes instead of radial distance!")
+        if 'positioned ~0.0 ~0.0 ~-0.5 unless entity @e[type=marker,tag=wl_way_slot,distance=..1.5] run summon minecraft:marker ~ ~ ~ {Tags:["wl_way_slot","wl_side_west"]}' not in destroy_txt:
+            errors.append("destroy_portal.mcfunction must restore dormant `wl_way_slot` (`wl_side_west`) when a Library return portal breaks!")
+        if 'positioned ~0.0 ~0.0 ~-0.5 unless entity @e[type=marker,tag=wl_way_slot,distance=..1.5] run summon minecraft:marker ~ ~ ~ {Tags:["wl_way_slot","wl_side_east"]}' not in destroy_txt:
+            errors.append("destroy_portal.mcfunction must restore dormant `wl_way_slot` (`wl_side_east`) when a Library return portal breaks!")
+
+    ret_txt = _read_fn(data_root / "functions" / "portal" / "return_overworld.mcfunction", errors, "portal/return_overworld.mcfunction")
+    if ret_txt is not None:
+        if "effect give @s minecraft:slow_falling" not in ret_txt or "spreadplayers 0 0 0 16 false @s" not in ret_txt:
+            errors.append("return_overworld.mcfunction must apply slow_falling and spreadplayers 0 0 0 16 false @s when wl_has_ret != 1!")
 
     tick_txt = _read_fn(data_root / "functions" / "tick.mcfunction", errors, "tick.mcfunction")
     if tick_txt is not None:
@@ -833,6 +851,8 @@ def verify_datapack(
             errors.append("tick.mcfunction must invoke both `books/fill_lectern` and `books/gaze_start`!")
         if "anchored eyes positioned ^ ^ ^0.5 anchored feet run function" not in tick_txt:
             errors.append("tick.mcfunction must reset anchor to `anchored feet` after `anchored eyes positioned ^ ^ ^0.5` to prevent Y-drift in gaze_step!")
+        if f'unless entity @s[nbt={{Dimension:"{namespace}:library"}}]' not in tick_txt:
+            errors.append("tick.mcfunction must clear stale `wl_arriving` via `unless entity @s[nbt={Dimension:\"wanderers_library:library\"}]`!")
 
     try_act_txt = _read_fn(data_root / "functions" / "portal" / "try_activate_item.mcfunction", errors, "portal/try_activate_item.mcfunction")
     if try_act_txt is not None and ("~0 ~-1 ~0" not in try_act_txt or "~0 ~-2 ~0" not in try_act_txt):
@@ -1374,6 +1394,52 @@ def verify_datapack(
     way_markers = [e for e in pn_entities if "wl_way_slot" in e.get("nbt", {}).get("Tags", [])]
     if len(way_markers) != 8:
         errors.append(f"Expected 8 embedded wl_way_slot markers in portal_nexus_tile, found {len(way_markers)}")
+
+    # Verify Locate Landing Safety across ALL 7 locatable room cores!
+    probe_txt = _read_fn(data_root / "functions" / "locate" / "_probe_supercell.mcfunction", errors, "locate/_probe_supercell.mcfunction")
+    if probe_txt is not None:
+        for req_loc in (
+            "execute if score #loc_target wl_tmp matches 1 run scoreboard players add #loc_z wl_tmp 20",
+            "execute if score #loc_target wl_tmp matches 2 run scoreboard players add #loc_z wl_tmp 15",
+            "execute if score #loc_target wl_tmp matches 3 run scoreboard players add #loc_z wl_tmp 23",
+        ):
+            if req_loc not in probe_txt:
+                errors.append(f"locate/_probe_supercell.mcfunction missing safe landing offset: {req_loc}")
+
+    unsafe_floors = {
+        None,
+        "minecraft:air",
+        "minecraft:cave_air",
+        "minecraft:void_air",
+        "minecraft:water",
+        "minecraft:lava",
+        "minecraft:campfire",
+        "minecraft:soul_campfire",
+        "minecraft:magma_block",
+    }
+    landing_checks = [
+        ("rooms/uc_grand_hall_core", 17, 9),
+        ("rooms/mod_grand_hall_core", 17, 17),
+        ("rooms/rest_prison_core", 10, 7),
+        ("rooms/rest_guard_core", 10, 7),
+        ("rooms/rest_mech_core", 10, 7),
+        ("rooms/rest_chains_core", 10, 7),
+        ("rooms/restricted_vault_core", 4, 1),
+    ]
+    for room_rel, lx, lz in landing_checks:
+        rtmpl = templates.get(f"{namespace}:{room_rel}")
+        if rtmpl is None:
+            errors.append(f"Locate landing check missing template: {room_rel}")
+            continue
+        b1 = rtmpl.grid.get((lx, 1, lz))
+        b2 = rtmpl.grid.get((lx, 2, lz))
+        b3 = rtmpl.grid.get((lx, 3, lz))
+        if b1 in unsafe_floors:
+            errors.append(f"Locate landing unsafe floor in {room_rel} at {(lx, 1, lz)}: {b1}")
+        if not (b2 in (None, "minecraft:air") or b2.endswith("_carpet")):
+            errors.append(f"Locate landing obstructed feet in {room_rel} at {(lx, 2, lz)}: {b2}")
+        if b3 not in (None, "minecraft:air"):
+            errors.append(f"Locate landing obstructed head in {room_rel} at {(lx, 3, lz)}: {b3}")
 
     if len(errors) == dim_err:
         report.append(
