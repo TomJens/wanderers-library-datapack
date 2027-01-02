@@ -851,6 +851,10 @@ def verify_datapack(
             errors.append("tick.mcfunction must invoke both `books/fill_lectern` and `books/gaze_start`!")
         if "anchored eyes positioned ^ ^ ^0.5 anchored feet run function" not in tick_txt:
             errors.append("tick.mcfunction must reset anchor to `anchored feet` after `anchored eyes positioned ^ ^ ^0.5` to prevent Y-drift in gaze_step!")
+        if "execute as @a at @s anchored eyes" in tick_txt:
+            errors.append("tick.mcfunction must not run `books/gaze_start` unconditionally on all players in all dimensions!")
+        if f'in {namespace}:library as @a[nbt={{Dimension:"{namespace}:library"}}]' not in tick_txt or 'in minecraft:overworld as @a[nbt={Dimension:"minecraft:overworld"}]' not in tick_txt:
+            errors.append("tick.mcfunction must scope `books/gaze_start` to `wanderers_library:library` and `minecraft:overworld`!")
         if f'unless entity @s[nbt={{Dimension:"{namespace}:library"}}]' not in tick_txt:
             errors.append("tick.mcfunction must clear stale `wl_arriving` via `unless entity @s[nbt={Dimension:\"wanderers_library:library\"}]`!")
 

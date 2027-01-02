@@ -416,7 +416,15 @@ def export_dimension_and_portal_system(out_dir: Path) -> None:
             f"execute if score #tick wl_clock matches 2 in {NAMESPACE}:library as @e[type=marker,tag=wl_painting_slot] at @s run function {NAMESPACE}:decor/spawn_painting",
             f"execute if score #tick wl_clock matches 12 in {NAMESPACE}:library as @e[type=marker,tag=wl_painting_slot] at @s run function {NAMESPACE}:decor/spawn_painting",
             f"execute if score #tick wl_clock matches 2 in minecraft:overworld as @e[type=marker,tag=wl_painting_slot] at @s run function {NAMESPACE}:decor/spawn_painting",
-            f"execute as @a at @s anchored eyes positioned ^ ^ ^0.5 anchored feet run function {NAMESPACE}:books/gaze_start",
+            "# Lazy gaze-fill for chiseled bookshelves: Library every 4 ticks (staggered off tick_portals), Overworld every 10 ticks, Nether/End skipped",
+            *[
+                f'execute if score #tick wl_clock matches {t} in {NAMESPACE}:library as @a[nbt={{Dimension:"{NAMESPACE}:library"}}] at @s anchored eyes positioned ^ ^ ^0.5 anchored feet run function {NAMESPACE}:books/gaze_start'
+                for t in (1, 5, 9, 13, 17)
+            ],
+            *[
+                f'execute if score #tick wl_clock matches {t} in minecraft:overworld as @a[nbt={{Dimension:"minecraft:overworld"}}] at @s anchored eyes positioned ^ ^ ^0.5 anchored feet run function {NAMESPACE}:books/gaze_start'
+                for t in (3, 13)
+            ],
             "",
             "# Safety net: if a player falls below Y=20 anywhere in the Library dimension, return them gently to the origin hall",
             f"execute in {NAMESPACE}:library as @a[nbt={{Dimension:\"{NAMESPACE}:library\"}},tag=!wl_arriving] at @s if entity @s[y=-64,dy=84] run tp @s 23.5 {TILE_BASE_Y + 2} 23.5",
